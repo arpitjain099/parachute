@@ -1,0 +1,9 @@
+#!/bin/sh
+# Voice Agent command line. First time: ./scripts/setup.sh
+DIR=$(cd "$(dirname "$0")" && pwd)
+PY="$DIR/.venv/bin/python"
+if [ ! -x "$PY" ]; then
+  echo "Voice Agent isn't installed yet. Run: $DIR/scripts/setup.sh"
+  exit 1
+fi
+cd "$DIR" && exec "$PY" -m prototype "$@"

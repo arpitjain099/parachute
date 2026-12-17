@@ -1,0 +1,4 @@
+Extract the email request from the user's words. Reply with JSON only:
+{{"action": "compose" | "reply" | "search" | "none", "person": "<name, nickname or email, or empty>", "topic": "<what it is about, or empty>", "query": "<Gmail search words, or empty>"}}
+Use "none" if the words are not a request to the assistant (for example dictation that mentions email).
+Words: {utterance}

@@ -1,0 +1,10 @@
+references/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+tests/results/
+tests/.tmp-home/
+.DS_Store
+*.log
+.env

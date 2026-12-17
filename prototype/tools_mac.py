@@ -1,0 +1,497 @@
+"""Real macOS hands. Built only from what ships with macOS: open, osascript,
+Spotlight (mdfind), Finder, Contacts, Reminders, and Chrome's AppleScript.
+
+Rules kept here:
+- No shell. Every subprocess gets an argument list.
+- AppleScript gets user text only as argv (see osa.py).
+- Files go to the Trash through Finder, never deleted. Moves never overwrite.
+- File actions stay inside the home folder and refuse whole top-level folders.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import shutil
+import subprocess
+import time
+from datetime import datetime, timedelta
+from pathlib import Path
+from typing import Any, Dict, List, Optional
+from urllib.parse import quote, quote_plus, urlparse
+
+from . import osa
+from .apps import AppIndex, scan_installed
+from .config import STATE_DIR
+from .memory import MemoryStore, MemoryToolsMixin
+from .tools import Asker, ToolError, expand_path
+
+GMAIL_JS = Path(__file__).parent / "skills" / "gmail_rows.js"
+
+KIND_EXT = {
+    "pdf": {"pdf"},
+    "image": {"png", "jpg", "jpeg", "gif", "heic", "webp", "tiff", "bmp", "svg"},
+    "video": {"mov", "mp4", "m4v", "avi", "mkv", "webm"},
+    "audio": {"mp3", "m4a", "wav", "aiff", "flac", "aac"},
+    "archive": {"zip", "tar", "gz", "tgz", "rar", "7z", "bz2", "xz"},
+    "installer": {"dmg", "pkg", "mpkg"},
+    "document": {"doc", "docx", "pages", "txt", "md", "rtf", "odt", "pdf"},
+    "spreadsheet": {"xls", "xlsx", "numbers", "csv", "ods"},
+    "presentation": {"ppt", "pptx", "key", "odp"},
+    "code": {"py", "js", "ts", "rs", "go", "swift", "java", "c", "cpp", "h", "json", "yaml", "yml", "sh", "html", "css"},
+}
+SKIP_PARTS = {"Library", "node_modules", ".git", ".Trash", ".venv", "__pycache__"}
+
+
+def kind_of(p: Path) -> str:
+    if p.is_dir() and p.suffix != ".app":
+        return "folder"
+    ext = p.suffix.lower().lstrip(".")
+    for kind in ("pdf", "image", "video", "audio", "archive", "installer", "spreadsheet", "presentation", "document", "code"):
+        if ext in KIND_EXT[kind]:
+            return kind
+    if p.suffix == ".app":
+        return "app"
+    return "other"
+
+
+def kind_matches(wanted: str, actual: str) -> bool:
+    if wanted in ("any", "", None) or wanted == actual:
+        return True
+    return wanted == "document" and actual in ("document", "pdf", "spreadsheet", "presentation")
+
+
+class ActionLog:
+    """Append-only log of file actions, for undo."""
+
+    def __init__(self, path: Optional[Path] = None):
+        self.path = path or (STATE_DIR / "actions.jsonl")
+
+    def append(self, entry: Dict[str, Any]) -> None:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        entry = dict(entry, ts=time.time(), undone=False)
+        with self.path.open("a") as f:
+            f.write(json.dumps(entry) + "\n")
+
+    def entries(self) -> List[Dict[str, Any]]:
+        if not self.path.exists():
+            return []
+        out = []
+        for line in self.path.read_text().splitlines():
+            try:
+                out.append(json.loads(line))
+            except ValueError:
+                continue
+        return out
+
+    def last_open(self) -> Optional[Dict[str, Any]]:
+        for e in reversed(self.entries()):
+            if not e.get("undone"):
+                return e
+        return None
+
+    def mark_undone(self, ts: float) -> None:
+        entries = self.entries()
+        for e in entries:
+            if e.get("ts") == ts:
+                e["undone"] = True
+        tmp = self.path.with_suffix(".tmp")
+        tmp.write_text("".join(json.dumps(e) + "\n" for e in entries))
+        tmp.replace(self.path)
+
+
+def _run(argv: List[str], timeout: float = 15) -> subprocess.CompletedProcess:
+    try:
+        return subprocess.run(argv, capture_output=True, text=True, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        raise ToolError(f"{argv[0]} timed out")
+
+
+def unique_destination(dest_dir: Path, name: str) -> Path:
+    target = dest_dir / name
+    if not target.exists():
+        return target
+    stem, suffix = Path(name).stem, Path(name).suffix
+    i = 2
+    while (dest_dir / f"{stem} {i}{suffix}").exists():
+        i += 1
+    return dest_dir / f"{stem} {i}{suffix}"
+
+
+def normalize_url(url: str) -> str:
+    u = url.strip().strip("<>\"'")
+    if not u:
+        raise ToolError("empty URL")
+    if re.match(r"^[a-z][a-z0-9+.-]*:", u, re.I) and not u.lower().startswith(("http://", "https://")):
+        raise ToolError("only http and https links can be opened")
+    if not u.lower().startswith(("http://", "https://")):
+        if " " in u or "." not in u:
+            raise ToolError(f"'{url}' is not a web address")
+        u = "https://" + u
+    parsed = urlparse(u)
+    if not parsed.hostname or " " in parsed.hostname:
+        raise ToolError(f"'{url}' is not a web address")
+    return u
+
+
+class MacHands(MemoryToolsMixin):
+    def __init__(self, cfg: Dict[str, Any], asker: Asker, home: Optional[Path] = None, log: Optional[ActionLog] = None,
+                 memory: Optional[MemoryStore] = None):
+        self.cfg = cfg
+        self.memory = memory or MemoryStore(cfg=cfg)
+        self.asker = asker
+        self.home = home or Path.home()
+        self.log = log or ActionLog()
+        self._apps: Optional[AppIndex] = None
+        self._apps_at = 0.0
+
+    # ---------------------------------------------------------------- helpers
+
+    @property
+    def apps(self) -> AppIndex:
+        if self._apps is None or time.time() - self._apps_at > 300:
+            self._apps = AppIndex(scan_installed())
+            self._apps_at = time.time()
+        return self._apps
+
+    def app_names(self) -> List[str]:
+        return self.apps.names
+
+    def frontmost_app(self) -> str:
+        try:
+            asn = _run(["lsappinfo", "front"], 2).stdout.strip()
+            out = _run(["lsappinfo", "info", "-only", "displayname", asn], 2).stdout
+            m = re.search(r'"([^"]+)"', out)
+            return m.group(1) if m else ""
+        except (ToolError, OSError):
+            return ""
+
+    def _resolve_app(self, name: str) -> str:
+        app = self.apps.resolve(name)
+        if app:
+            return app
+        hint = self.apps.suggest(name)
+        raise ToolError(f"'{name}' isn't installed" + (f". Did you mean {hint}?" if hint else "."))
+
+    def _browser(self) -> Optional[str]:
+        b = self.cfg.get("browser") or ""
+        return b if b and self.apps.resolve(b) == b else None
+
+    def _open_in_browser(self, url: str) -> None:
+        b = self._browser()
+        argv = ["open", "-a", b, url] if b else ["open", url]
+        res = _run(argv)
+        if res.returncode != 0:
+            raise ToolError(res.stderr.strip() or "could not open the link")
+
+    def _safe_file(self, p: str, must_exist: bool = True) -> Path:
+        path = expand_path(p, self.home)
+        try:
+            resolved = path.resolve()
+        except OSError:
+            resolved = path
+        home = self.home.resolve()
+        if must_exist and not path.exists():
+            raise ToolError(f"{p} doesn't exist")
+        if home not in resolved.parents:
+            raise ToolError(f"{p} is outside your home folder; I only move or trash files inside it")
+        rel = resolved.relative_to(home)
+        if rel.parts and rel.parts[0] == "Library":
+            raise ToolError("I don't touch files in ~/Library")
+        if len(rel.parts) == 1 and rel.parts[0] in {"Documents", "Desktop", "Downloads", "Pictures", "Music", "Movies", "Applications", "Public"}:
+            raise ToolError(f"refusing to act on your whole {rel.parts[0]} folder")
+        return path
+
+    # ---------------------------------------------------------------- apps
+
+    def open_app(self, name: str) -> str:
+        app = self._resolve_app(name)
+        res = _run(["open", "-a", app])
+        if res.returncode != 0:
+            raise ToolError(res.stderr.strip() or f"couldn't open {app}")
+        return f"Opened {app}"
+
+    def quit_app(self, name: str) -> str:
+        app = self._resolve_app(name)
+        out = osa.run("quit_app", [app], timeout=20)
+        return f"Quit {app}" if out == "quit" else f"{app} wasn't running"
+
+    # ---------------------------------------------------------------- web
+
+    def open_url(self, url: str) -> str:
+        u = normalize_url(url)
+        self._open_in_browser(u)
+        return f"Opened {urlparse(u).hostname}"
+
+    def web_search(self, query: str) -> str:
+        self._open_in_browser(self.cfg.get("search_url", "https://duckduckgo.com/?q=") + quote_plus(query))
+        return f"Searched the web for {query}"
+
+    # ---------------------------------------------------------------- sound
+
+    def set_volume(self, level: Optional[int] = None, change: Optional[str] = None) -> str:
+        if level is not None:
+            out = osa.run("volume", ["set", str(max(0, min(100, level)))])
+        else:
+            out = osa.run("volume", [change or "up", "0"])
+        vol, muted = (out.split("\t") + ["false"])[:2]
+        return "Muted" if muted == "true" else f"Volume {vol}"
+
+    def media_control(self, action: str) -> str:
+        spotify_running = _run(["pgrep", "-x", "Spotify"], 3).returncode == 0
+        script = "media_spotify" if spotify_running else "media_music"
+        player = osa.run(script, [action], timeout=15)
+        verb = {"play": "Playing", "pause": "Paused", "toggle": "Toggled", "next": "Next track", "previous": "Previous track"}[action]
+        return f"{verb} in {player}"
+
+    # ---------------------------------------------------------------- files
+
+    def search_files(self, query: str, kind: str = "any") -> Dict[str, Any]:
+        q = query.strip()
+        if not q:
+            raise ToolError("empty search")
+        home = str(self.home)
+        by_name = _run(["mdfind", "-onlyin", home, "-name", q], 15).stdout.splitlines()
+        by_content = _run(["mdfind", "-onlyin", home, q], 15).stdout.splitlines() if len(by_name) < 15 else []
+        seen, hits = set(), []
+        for line in by_name + by_content:
+            p = Path(line)
+            if line in seen or any(part in SKIP_PARTS or part.startswith(".") for part in p.parts[1:]):
+                continue
+            if ".app/" in line:
+                continue
+            seen.add(line)
+            k = kind_of(p)
+            if kind not in ("any", None) and not kind_matches(kind, k):
+                continue
+            hits.append(p)
+            if len(hits) >= 40:
+                break
+        def mtime(p: Path) -> float:
+            try:
+                return p.stat().st_mtime
+            except OSError:
+                return 0
+        name_set = set(by_name)
+        hits.sort(key=lambda p: (str(p) not in name_set, -mtime(p)))
+        return {
+            "query": q,
+            "count": len(hits),
+            "files": [
+                {"path": str(p).replace(home, "~", 1), "kind": kind_of(p),
+                 "modified": datetime.fromtimestamp(mtime(p)).strftime("%Y-%m-%d") if mtime(p) else ""}
+                for p in hits[:15]
+            ],
+        }
+
+    def list_folder(self, path: str, older_than_days: Optional[int] = None) -> Dict[str, Any]:
+        folder = expand_path(path, self.home)
+        if not folder.is_dir():
+            raise ToolError(f"{path} is not a folder")
+        now = time.time()
+        items = []
+        by_kind: Dict[str, int] = {}
+        try:
+            entries = list(os.scandir(folder))
+        except PermissionError:
+            raise ToolError(f"macOS blocked reading {folder}. Allow Files and Folders access in System Settings > Privacy & Security.")
+        for e in entries:
+            if e.name.startswith("."):
+                continue
+            try:
+                st = e.stat()
+            except OSError:
+                continue
+            age = int((now - st.st_mtime) // 86400)
+            if older_than_days is not None and age < older_than_days:
+                continue
+            p = Path(e.path)
+            k = kind_of(p)
+            by_kind[k] = by_kind.get(k, 0) + 1
+            items.append({"path": str(p).replace(str(self.home), "~", 1), "kind": k,
+                          "size_mb": round(st.st_size / 1e6, 1) if e.is_file() else None, "age_days": age})
+        items.sort(key=lambda x: x["age_days"])
+        return {"folder": str(folder).replace(str(self.home), "~", 1), "count": len(items), "by_kind": by_kind, "items": items[:60],
+                "truncated": len(items) > 60}
+
+    def open_file(self, path: str) -> str:
+        p = expand_path(path, self.home)
+        if not p.exists():
+            raise ToolError(f"{path} doesn't exist")
+        res = _run(["open", str(p)])
+        if res.returncode != 0:
+            raise ToolError(res.stderr.strip() or f"couldn't open {path}")
+        return f"Opened {p.name or p}"
+
+    def move_files(self, paths: List[str], destination: str) -> Dict[str, Any]:
+        if len(paths) > 500:
+            raise ToolError("too many files in one step (limit 500)")
+        sources = [self._safe_file(p) for p in paths]
+        dest = destination.strip()
+        low = dest.lower()
+        if dest.startswith(("/", "~")) or low.split("/")[0] in ("downloads", "documents", "desktop", "pictures", "movies", "music folder"):
+            dest_dir = expand_path(dest, self.home)
+        else:
+            dest_dir = sources[0].parent / dest
+        self._safe_file(str(dest_dir / "x"), must_exist=False)  # destination must be inside home too
+        dest_dir.mkdir(parents=True, exist_ok=True)
+        pairs = []
+        for src in sources:
+            if src.parent.resolve() == dest_dir.resolve():
+                continue  # already there
+            if src.is_dir() and (src.resolve() == dest_dir.resolve() or src.resolve() in dest_dir.resolve().parents):
+                raise ToolError(f"can't move {src.name} into itself")
+            target = unique_destination(dest_dir, src.name)
+            shutil.move(str(src), str(target))
+            pairs.append([str(src), str(target)])
+        if pairs:
+            self.log.append({"op": "move", "pairs": pairs, "created_dir": str(dest_dir)})
+        return {"moved": len(pairs), "destination": str(dest_dir).replace(str(self.home), "~", 1)}
+
+    def trash_files(self, paths: List[str]) -> Dict[str, Any]:
+        if len(paths) > 500:
+            raise ToolError("too many files in one step (limit 500)")
+        sources = [self._safe_file(p) for p in paths]
+        out = osa.run("trash", [str(p) for p in sources], timeout=120)
+        trashed = osa.lines(out)
+        pairs = [[str(s), t] for s, t in zip(sources, trashed)]
+        self.log.append({"op": "trash", "pairs": pairs})
+        return {"trashed": len(pairs), "note": "Moved to the Trash. Say 'undo' to put them back."}
+
+    def undo_last(self) -> str:
+        entry = self.log.last_open()
+        if not entry:
+            raise ToolError("nothing to undo")
+        restored, problems = 0, []
+        for src, dst in reversed(entry["pairs"]):
+            original, current = Path(src), Path(dst)
+            if not current.exists():
+                problems.append(f"{current.name} is gone")
+                continue
+            if original.exists():
+                problems.append(f"{original} already exists")
+                continue
+            try:
+                original.parent.mkdir(parents=True, exist_ok=True)
+                shutil.move(str(current), str(original))
+                restored += 1
+            except OSError as e:
+                problems.append(f"{current.name}: {e.strerror}")
+        self.log.mark_undone(entry["ts"])
+        if entry["op"] == "move":
+            created = Path(entry.get("created_dir", ""))
+            try:
+                if created.is_dir() and not any(created.iterdir()):
+                    created.rmdir()
+            except OSError:
+                pass
+        msg = f"Restored {restored} item(s)"
+        if problems:
+            msg += ". Could not restore: " + "; ".join(problems[:5])
+            if entry["op"] == "trash":
+                msg += ". Use Put Back in the Trash for those."
+        return msg
+
+    # ---------------------------------------------------------------- people
+
+    def lookup_contact(self, name: str) -> Dict[str, Any]:
+        remembered = self.memory_contact(name)  # what the user told us beats Contacts
+        if remembered is not None:
+            return remembered
+        return self._lookup_in_contacts(name)
+
+    def _lookup_in_contacts(self, name: str) -> Dict[str, Any]:
+        q = re.sub(r"'s$", "", name.strip(), flags=re.I)
+        out = osa.run("contacts", [q], timeout=30)
+        matches = []
+        for line in osa.lines(out):
+            parts = (line.split("\t") + ["", "", "", ""])[:4]
+            matches.append({
+                "name": parts[0],
+                "emails": [e for e in parts[1].split(",") if e],
+                "phones": [p for p in parts[2].split(",") if p],
+                "nickname": parts[3],
+            })
+        if not matches and " " in q:
+            return self._lookup_in_contacts(q.split(" ")[0])
+        if len(matches) > 1:
+            # "Alex" should mean Alex Kim or Alex Rivera, not Alexander Titov.
+            exact = [m for m in matches if m["name"].lower().split(" ")[0] == q.lower()
+                     or m["name"].lower() == q.lower() or m["nickname"].lower() == q.lower()]
+            if exact:
+                matches = exact
+        if len(matches) > 1:
+            pick = self.asker.choose(f"Which {name}?", [m["name"] for m in matches])
+            if pick is None:
+                raise ToolError("no contact chosen")
+            matches = [m for m in matches if m["name"] == pick][:1]
+            return {"matches": matches, "asked_user": True}
+        return {"matches": matches}
+
+    # ---------------------------------------------------------------- gmail
+
+    def gmail_search(self, query: str) -> Dict[str, Any]:
+        url = "https://mail.google.com/mail/u/0/#search/" + quote(query, safe="")
+        if self.apps.resolve("Google Chrome") != "Google Chrome":
+            self._open_in_browser(url)
+            return {"query": query, "results": [], "note": "Opened the search. Install Chrome to let me read results."}
+        js = GMAIL_JS.read_text()
+        raw = osa.run("chrome_js", [url, js, "12"], timeout=40)
+        try:
+            data = json.loads(raw) if raw else []
+        except ValueError:
+            data = []
+        if isinstance(data, dict) and data.get("error") == "signed_out":
+            raise ToolError("Gmail isn't signed in in Chrome. Sign in, then try again.")
+        return {"query": query, "results": data if isinstance(data, list) else [], "untrusted": True}
+
+    def gmail_compose(self, to: str, subject: str = "", body: str = "") -> str:
+        body = body[:1800]
+        url = ("https://mail.google.com/mail/?view=cm&fs=1&to=" + quote(to, safe="@,")
+               + "&su=" + quote(subject, safe="") + "&body=" + quote(body, safe=""))
+        self._open_in_browser(url)
+        return f"Draft to {to or '(no recipient)'} is open. Review it and press Send."
+
+    # ---------------------------------------------------------------- reminders
+
+    def create_reminder(self, title: str, due: str = "", list: str = "") -> str:  # noqa: A002 - schema name
+        when = parse_due(due) if due else None
+        args = [title, "0", "0", "0", "0", "0", "0", list or ""]
+        if when:
+            args = [title, "1", str(when.year), str(when.month), str(when.day), str(when.hour), str(when.minute), list or ""]
+        lst = osa.run("reminder_create", args, timeout=30)
+        suffix = f" for {when.strftime('%a %b %d %I:%M %p')}" if when else ""
+        if due and not when:
+            suffix = f" (couldn't read the time '{due}', so it has no due date)"
+        return f"Added '{title}' to {lst}{suffix}"
+
+    def list_reminders(self, list: str = "") -> Dict[str, Any]:  # noqa: A002
+        out = osa.run("reminders_list", [list] if list else [], timeout=60)
+        items = []
+        for line in osa.lines(out):
+            parts = (line.split("\t") + ["", ""])[:3]
+            items.append({"title": parts[0], "due": parts[1], "list": parts[2]})
+        return {"count": len(items), "reminders": items, "untrusted": True}
+
+
+def parse_due(text: str, now: Optional[datetime] = None) -> Optional[datetime]:
+    now = now or datetime.now()
+    t = text.strip()
+    if not t:
+        return None
+    try:
+        dt = datetime.fromisoformat(t.replace("Z", ""))
+        return dt.replace(tzinfo=None)
+    except ValueError:
+        pass
+    import dateparser  # pinned dependency; only needed here
+
+    dt = dateparser.parse(t, settings={"PREFER_DATES_FROM": "future", "RELATIVE_BASE": now,
+                                         "RETURN_AS_TIMEZONE_AWARE": False})
+    if dt is None:
+        return None
+    if dt < now and (now - dt) < timedelta(days=1) and dt.date() == now.date():
+        dt += timedelta(days=1)  # "at 5pm" said at 6pm means tomorrow
+    if not re.search(r"\d|noon|midnight|morning|afternoon|evening|tonight|night|minute|hour|now", t, re.I):
+        dt = dt.replace(hour=9, minute=0, second=0, microsecond=0)  # a bare day ("tomorrow") gets a morning time
+    return dt

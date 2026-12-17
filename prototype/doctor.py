@@ -1,0 +1,147 @@
+"""`va doctor`: checks every link in the chain and says how to fix each one."""
+from __future__ import annotations
+
+import json
+import platform
+import shutil
+import subprocess
+import urllib.request
+from pathlib import Path
+from typing import Any, Dict, List, Tuple
+
+from . import config as config_mod
+from . import handy, osa
+
+OK, WARN, FAIL = "ok", "warn", "fail"
+Check = Tuple[str, str, str, str]  # (status, name, detail, fix)
+
+
+def ram_gb() -> int:
+    try:
+        out = subprocess.run(["sysctl", "-n", "hw.memsize"], capture_output=True, text=True, timeout=3).stdout
+        return int(out.strip()) // (1024 ** 3)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return 0
+
+
+def recommended_model(ram: int) -> str:
+    # SPEC model table, kept in models.json: 16 GB -> Qwen3 4B, 32 GB+ -> Qwen3 8B.
+    from .catalog import recommended
+
+    return recommended(ram)["ollama_tag"]
+
+
+def _get(url: str, timeout: float = 3) -> Any:
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    with opener.open(url, timeout=timeout) as r:
+        return json.loads(r.read().decode())
+
+
+def ollama_models(base_url: str) -> List[str]:
+    root = base_url.rstrip("/")
+    root = root[: -len("/v1")] if root.endswith("/v1") else root
+    data = _get(root + "/api/tags")
+    return [m.get("name", "") for m in data.get("models", [])]
+
+
+def run_checks(cfg: Dict[str, Any]) -> List[Check]:
+    checks: List[Check] = []
+    port = int(cfg["server"]["port"])
+
+    mac = platform.mac_ver()[0]
+    arch = platform.machine()
+    ram = ram_gb()
+    major = int(mac.split(".")[0]) if mac else 0
+    checks.append((OK if major >= 14 else WARN, "macOS", f"{mac} on {arch}, {ram} GB RAM",
+                   "" if major >= 14 else "macOS 14 or newer is the tested minimum."))
+    if arch != "arm64":
+        checks.append((WARN, "Apple Silicon", "Intel Mac: local models will be slow", "Consider OpenRouter: ./va use-openrouter"))
+
+    # Model server
+    base = cfg["llm"]["base_url"]
+    dest = config_mod.llm_destination(cfg)
+    if dest:
+        key = config_mod.api_key(cfg)
+        checks.append((OK if key else FAIL, "Cloud model", f"{cfg['llm']['model']} via {dest}",
+                       "" if key else "No API key in Keychain. Run: ./va use-openrouter"))
+    else:
+        if ":11434" in base:
+            if not shutil.which("ollama"):
+                checks.append((FAIL, "Ollama", "not installed", "Run: ./va setup  (or: brew install ollama)"))
+            else:
+                try:
+                    models = ollama_models(base)
+                    want = cfg["llm"]["model"]
+                    have = any(m == want or m == want + ":latest" for m in models)
+                    checks.append((OK if have else FAIL, "Local model", f"{want} " + ("installed" if have else "not downloaded"),
+                                   "" if have else f"Run: ollama pull {want}"))
+                except Exception:
+                    checks.append((FAIL, "Ollama", "installed but not running", "Run: brew services start ollama"))
+        else:
+            try:
+                _get(base.rstrip("/") + "/models")
+                checks.append((OK, "Model server", base, ""))
+            except Exception:
+                checks.append((FAIL, "Model server", f"can't reach {base}", "Start your local model server."))
+
+    # Agent server
+    try:
+        h = _get(f"http://127.0.0.1:{port}/health")
+        checks.append((OK, "Agent server", f"running on port {port}" + (" (DRY RUN)" if h.get("dry_run") else ""), ""))
+    except Exception:
+        checks.append((FAIL, "Agent server", f"not running on port {port}", "Run: ./va serve   (or install the login service: ./va service install)"))
+
+    # Handy
+    if not handy.installed():
+        checks.append((FAIL, "Handy", "not installed", "Install from https://handy.computer, or: brew install --cask handy"))
+    else:
+        v = handy.version()
+        checks.append((OK if handy.version_ok(v) else FAIL, "Handy", f"version {v}" + (", running" if handy.running() else ", not running"),
+                       "" if handy.version_ok(v) else "Update Handy to 0.10 or newer (needed for the transcription hook)."))
+        hs = handy.hook_status()
+        checks.append((OK if hs == "ok" else FAIL, "Handy hook", hs, "" if hs == "ok" else "Run: ./va handy connect"))
+        ok, problems = handy.settings_status(port)
+        checks.append((OK if ok else FAIL, "Handy settings", "pointed at Voice Agent" if ok else "; ".join(problems),
+                       "" if ok else "Run: ./va handy connect"))
+        if ok:
+            checks.append((OK, "Hotkeys", f"commands: {handy.command_hotkey()}   dictation: {handy.dictation_hotkey()}", ""))
+
+    # Browser
+    chrome = Path("/Applications/Google Chrome.app").exists()
+    checks.append((OK if chrome else WARN, "Chrome", "installed" if chrome else "not installed",
+                   "" if chrome else "Gmail search needs Chrome; links open in your default browser."))
+    return checks
+
+
+def warm_up_permissions() -> List[Tuple[str, str]]:
+    """Trigger each macOS permission prompt now, during setup, instead of in
+    the middle of a command. Every call is read-only."""
+    results = []
+    probes = [
+        ("Notifications", lambda: osa.notify("Voice Agent can show notifications.", "Voice Agent")),
+        ("Contacts", lambda: osa.run("contacts", ["zzzz-voice-agent-probe"], timeout=60)),
+        ("Reminders", lambda: osa.run("reminders_list", ["zzzz-voice-agent-probe"], timeout=90)),
+        ("Finder", lambda: subprocess.run(["osascript", "-e", 'tell application "Finder" to get name of startup disk'],
+                                          capture_output=True, text=True, timeout=60, check=True)),
+    ]
+    for name, fn in probes:
+        try:
+            fn()
+            results.append((name, "allowed"))
+        except Exception as e:
+            msg = str(e)
+            if isinstance(e, subprocess.CalledProcessError):
+                msg = (e.stderr or "").strip()
+            results.append((name, "blocked: " + osa.explain(msg, -1743 if "-1743" in msg else None)))
+    return results
+
+
+def print_checks(checks: List[Check]) -> int:
+    icon = {OK: "\u2713", WARN: "!", FAIL: "\u2717"}
+    worst = 0
+    for status, name, detail, fix in checks:
+        print(f"  {icon[status]} {name:<15} {detail}")
+        if fix:
+            print(f"    {'':<15} fix: {fix}")
+        worst = max(worst, {OK: 0, WARN: 1, FAIL: 2}[status])
+    return worst

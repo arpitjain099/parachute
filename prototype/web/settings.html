@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Voice Agent settings</title>
+<style>
+  :root {
+    --bg: #f7f7f5; --card: #ffffff; --ink: #1d1d1f; --muted: #6e6e73; --line: #e5e5e2;
+    --accent: #2f6fde; --ok: #1f8a4c; --warn: #b26a00; --bad: #c0362c;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #161617; --card: #1f1f21; --ink: #f2f2f2; --muted: #a1a1a6; --line: #2e2e31; --accent: #5b8cff; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font-size: 14px; line-height: 1.45; }
+  main { max-width: 760px; margin: 0 auto; padding: 32px 20px 60px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  h2 { font-size: 15px; margin: 28px 0 10px; }
+  .sub { color: var(--muted); margin: 0 0 8px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
+  .row { display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: center; padding: 14px 16px; border-top: 1px solid var(--line); }
+  .row:first-child { border-top: 0; }
+  .name { font-weight: 600; }
+  .meta { color: var(--muted); font-size: 12.5px; }
+  .tag { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 99px; margin-left: 6px; border: 1px solid var(--line); color: var(--muted); vertical-align: 1px; }
+  .tag.active { border-color: var(--accent); color: var(--accent); }
+  .tag.rec { border-color: var(--ok); color: var(--ok); }
+  .tag.warn { border-color: var(--warn); color: var(--warn); }
+  button { font: inherit; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--ink); padding: 6px 12px; cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button:disabled { opacity: .5; cursor: default; }
+  .actions { display: flex; gap: 8px; }
+  .bar { height: 4px; background: var(--line); border-radius: 4px; margin-top: 8px; overflow: hidden; }
+  .bar > div { height: 100%; background: var(--accent); width: 0; transition: width .4s; }
+  .checks .row { grid-template-columns: 20px 130px 1fr; }
+  .s-ok { color: var(--ok); } .s-warn { color: var(--warn); } .s-fail { color: var(--bad); }
+  .fix { color: var(--muted); font-size: 12.5px; }
+  code { font-family: ui-monospace, Menlo, monospace; font-size: 12.5px; }
+  .try { display: flex; gap: 8px; padding: 14px 16px; }
+  .try input { flex: 1; font: inherit; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); }
+  pre { margin: 0; padding: 0 16px 14px; white-space: pre-wrap; font-family: ui-monospace, Menlo, monospace; font-size: 12.5px; color: var(--muted); }
+  .brain { padding: 14px 16px; }
+  .err { color: var(--bad); padding: 10px 16px; }
+  .mem-head { display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+  .mem-head label { display: flex; gap: 8px; align-items: center; }
+  .mem-group { padding: 8px 16px 2px; font-weight: 600; border-top: 1px solid var(--line); }
+  .mem-group:first-of-type { border-top: 0; }
+  .mem-row { display: grid; grid-template-columns: 1fr auto; gap: 12px; align-items: center; padding: 6px 16px 8px; }
+  .mem-empty { color: var(--muted); padding: 14px 16px; }
+  .memform { display: flex; flex-wrap: wrap; gap: 8px; padding: 14px 16px; border-top: 1px solid var(--line); }
+  .memform input { flex: 1 1 120px; min-width: 0; font: inherit; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); }
+  .memform input.wide { flex: 2 1 200px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Voice Agent</h1>
+  <p class="sub" id="hotkeys">Loading...</p>
+
+  <h2>Brain</h2>
+  <p class="sub">Pick any model. Bigger ones understand more and answer slower. Nothing leaves this Mac with a local model.</p>
+  <div class="card" id="brain"></div>
+  <div class="card" id="models" style="margin-top:10px"></div>
+
+  <h2>Try a command (dry run, nothing on your Mac changes)</h2>
+  <div class="card">
+    <form class="try" id="tryform">
+      <input id="utterance" placeholder="e.g. trash the old installers in downloads" autocomplete="off">
+      <button class="primary" type="submit">Try</button>
+    </form>
+    <pre id="tryout"></pre>
+  </div>
+
+  <h2>Memory</h2>
+  <p class="sub">Facts you asked it to remember, like "remember that Sarah's email is ...". Stored only on this Mac. Passwords, keys and card numbers are never saved.</p>
+  <div class="card">
+    <div class="mem-head">
+      <label><input type="checkbox" id="memon"> Remember things I tell it</label>
+      <span class="meta" id="memcount"></span>
+    </div>
+    <div id="memlist"></div>
+    <form class="memform" id="memform">
+      <input id="memsubject" placeholder="Who (me, Sarah Chen)" autocomplete="off">
+      <input id="memkey" placeholder="What (email, phone, birthday)" autocomplete="off">
+      <input id="memvalue" class="wide" placeholder="Value" autocomplete="off">
+      <button class="primary" type="submit">Add</button>
+    </form>
+    <div class="err" id="memerr" hidden></div>
+  </div>
+
+  <h2>Status</h2>
+  <div class="card checks" id="checks"></div>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+let busy = false;
+
+async function api(path, body) {
+  const opt = body ? {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)} : {};
+  const r = await fetch(path, opt);
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok && r.status !== 202) throw new Error(data.error || r.statusText);
+  return data;
+}
+
+function modelRow(m, st) {
+  const dl = st.downloads[m.ollama_tag];
+  const running = dl && dl.running;
+  const tags = [
+    m.active ? '<span class="tag active">in use</span>' : "",
+    m.recommended ? '<span class="tag rec">recommended for this Mac</span>' : "",
+    !m.fits ? `<span class="tag warn">needs ${m.min_ram_gb} GB RAM</span>` : "",
+  ].join("");
+  const size = m.size_gb ? `${m.size_gb} GB` : "";
+  let actions = "";
+  if (running) actions = `<button disabled>${Math.round((dl.fraction || 0) * 100)}%</button>`;
+  else if (m.active) actions = "";
+  else if (m.installed) actions = `<button class="primary" data-use="${esc(m.ollama_tag)}">Use</button><button data-remove="${esc(m.ollama_tag)}">Remove</button>`;
+  else actions = `<button class="primary" data-use="${esc(m.ollama_tag)}">Download and use</button>`;
+  const err = dl && dl.error ? `<div class="meta s-fail">Download failed: ${esc(dl.error)}</div>` : "";
+  const bar = running ? `<div class="bar"><div style="width:${Math.round((dl.fraction || 0) * 100)}%"></div></div>` : "";
+  return `<div class="row"><div><div class="name">${esc(m.display_name)}${tags}</div>
+    <div class="meta">${esc(size)}${size ? " · " : ""}${m.installed ? "downloaded" : "not downloaded"} · ${esc(m.license)}</div>
+    <div class="meta">${esc(m.blurb || "")}</div>${err}${bar}</div><div class="actions">${actions}</div></div>`;
+}
+
+async function refresh() {
+  let st;
+  try { st = await api("/api/state"); } catch (e) { $("models").innerHTML = `<div class="err">Can't reach the server: ${esc(e.message)}</div>`; return; }
+  $("hotkeys").textContent = `Command hotkey: ${st.hotkeys.command}  ·  Dictation hotkey: ${st.hotkeys.dictation || "Handy default"}  ·  ${st.ram_gb} GB RAM`;
+  const b = st.brain;
+  $("brain").innerHTML = `<div class="brain"><span class="name">${esc(b.model)}</span>
+    <span class="tag ${b.cloud ? "warn" : "active"}">${b.cloud ? "Cloud: " + esc(b.cloud) : "Local"}</span>
+    <div class="meta">${esc(b.base_url)}. Switch to the cloud with <code>./va use-openrouter</code>, back with <code>./va use-local</code>.</div></div>`;
+  $("models").innerHTML = st.ollama ? st.models.map(m => modelRow(m, st)).join("")
+    : `<div class="err">Ollama isn't running. Start it: <code>brew services start ollama</code></div>`;
+  const icon = {ok: "✓", warn: "!", fail: "✗"};
+  $("checks").innerHTML = st.checks.map(c => `<div class="row"><span class="s-${c.status}">${icon[c.status]}</span>
+    <span class="name">${esc(c.name)}</span><span>${esc(c.detail)}${c.fix ? `<div class="fix">${esc(c.fix)}</div>` : ""}</span></div>`).join("");
+  const anyRunning = Object.values(st.downloads).some(d => d.running);
+  if (!document.activeElement || !document.activeElement.closest("#memform")) loadMemory();
+  clearTimeout(window._t);
+  window._t = setTimeout(refresh, anyRunning ? 1000 : 8000);
+}
+
+async function loadMemory() {
+  let m;
+  try { m = await api("/api/memory"); } catch (e) { return; }
+  $("memon").checked = m.enabled;
+  $("memcount").textContent = m.entries.length ? `${m.entries.length} saved` : "";
+  if (m.error) { $("memlist").innerHTML = `<div class="err">${esc(m.error)}</div>`; return; }
+  if (!m.entries.length) { $("memlist").innerHTML = '<div class="mem-empty">Nothing saved yet.</div>'; return; }
+  let html = "", subject = null;
+  for (const e of m.entries) {
+    if (e.subject !== subject) { subject = e.subject; html += `<div class="mem-group">${esc(subject === "me" ? "You" : subject)}</div>`; }
+    html += `<div class="mem-row"><div><span class="name">${esc(e.key)}</span>: ${esc(e.value)}
+      <div class="meta">${esc(e.source)} · ${esc((e.updated || "").slice(0, 10))}</div></div>
+      <button data-forget="${esc(e.id)}">Forget</button></div>`;
+  }
+  $("memlist").innerHTML = html;
+}
+
+$("memon").addEventListener("change", async (e) => {
+  try { await api("/api/memory/enabled", {enabled: e.target.checked}); } catch (err) { alert(err.message); }
+  loadMemory();
+});
+
+$("memform").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const body = {subject: $("memsubject").value.trim() || "me", key: $("memkey").value.trim(), value: $("memvalue").value.trim()};
+  $("memerr").hidden = true;
+  try {
+    await api("/api/memory/add", body);
+    $("memkey").value = ""; $("memvalue").value = "";
+  } catch (err) { $("memerr").textContent = err.message; $("memerr").hidden = false; }
+  loadMemory();
+});
+
+document.addEventListener("click", async (e) => {
+  const fid = e.target.dataset.forget;
+  if (!fid) return;
+  e.target.disabled = true;
+  try { await api("/api/memory/forget", {id: fid}); } catch (err) { alert(err.message); }
+  loadMemory();
+});
+
+document.addEventListener("click", async (e) => {
+  const use = e.target.dataset.use, rm = e.target.dataset.remove;
+  if (!use && !rm) return;
+  e.target.disabled = true;
+  try {
+    if (use) await api("/api/models/use", {tag: use});
+    if (rm && confirm(`Remove ${rm} from this Mac?`)) await api("/api/models/remove", {tag: rm});
+  } catch (err) { alert(err.message); }
+  refresh();
+});
+
+$("tryform").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const u = $("utterance").value.trim();
+  if (!u || busy) return;
+  busy = true;
+  $("tryout").textContent = "Thinking...";
+  try {
+    const r = await api("/api/try", {utterance: u});
+    const lines = [`${r.message}`, `via ${r.source}, ${Math.round(r.latency_ms)} ms`];
+    for (const x of r.results) lines.push(`  ${x.tool} ${JSON.stringify(Object.fromEntries(Object.entries(r.calls.find(c => c.tool === x.tool)?.args || {})))}  [${x.risk}${x.risk === "high" ? ", would ask first" : ""}]`);
+    $("tryout").textContent = lines.join("\n");
+  } catch (err) { $("tryout").textContent = "Error: " + err.message; }
+  busy = false;
+});
+
+refresh();
+</script>
+</body>
+</html>

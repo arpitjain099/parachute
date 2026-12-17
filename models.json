@@ -1,0 +1,74 @@
+{
+  "schema_version": 2,
+  "notes": "Phase 0 runs language models through Ollama (ollama_tag). Phase 1 embeds llama.cpp and will fill download_url and sha256 for the GGUF files. Speech-to-text models are chosen inside Handy.",
+  "models": [
+    {
+      "id": "parakeet-tdt-0.6b-v3",
+      "kind": "stt",
+      "display_name": "Parakeet TDT 0.6B v3",
+      "download_url": "https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3/resolve/main/model.nemo",
+      "sha256": "REPLACE_WITH_REAL_SHA256",
+      "size_bytes": 0,
+      "min_ram_gb": 8,
+      "tier": "default",
+      "license": "CC-BY-4.0",
+      "managed_by": "handy"
+    },
+    {
+      "id": "qwen3-1.7b",
+      "kind": "llm",
+      "display_name": "Qwen3 1.7B",
+      "ollama_tag": "qwen3:1.7b",
+      "size_gb": 1.4,
+      "min_ram_gb": 8,
+      "recommended_ram_gb": 8,
+      "tier": "small",
+      "license": "Apache-2.0",
+      "blurb": "For 8 GB Macs. Handles simple commands; fast intents do most of the work.",
+      "download_url": "REPLACE_WITH_REAL_URL",
+      "sha256": "REPLACE_WITH_REAL_SHA256"
+    },
+    {
+      "id": "qwen3-4b-instruct",
+      "kind": "llm",
+      "display_name": "Qwen3 4B Instruct",
+      "ollama_tag": "qwen3:4b-instruct",
+      "size_gb": 2.5,
+      "min_ram_gb": 8,
+      "recommended_ram_gb": 16,
+      "tier": "default",
+      "license": "Apache-2.0",
+      "blurb": "Default. Fast replies, passes the Phase 0 command gate.",
+      "download_url": "REPLACE_WITH_REAL_URL",
+      "sha256": "REPLACE_WITH_REAL_SHA256"
+    },
+    {
+      "id": "qwen3-8b",
+      "kind": "llm",
+      "display_name": "Qwen3 8B",
+      "ollama_tag": "qwen3:8b",
+      "size_gb": 5.2,
+      "min_ram_gb": 16,
+      "recommended_ram_gb": 32,
+      "tier": "optional",
+      "license": "Apache-2.0",
+      "blurb": "Better at multi-step requests, slower to answer.",
+      "download_url": "REPLACE_WITH_REAL_URL",
+      "sha256": "REPLACE_WITH_REAL_SHA256"
+    },
+    {
+      "id": "qwen3-14b",
+      "kind": "llm",
+      "display_name": "Qwen3 14B",
+      "ollama_tag": "qwen3:14b",
+      "size_gb": 9.3,
+      "min_ram_gb": 32,
+      "recommended_ram_gb": 48,
+      "tier": "large",
+      "license": "Apache-2.0",
+      "blurb": "Most capable local option here. Needs a big Mac.",
+      "download_url": "REPLACE_WITH_REAL_URL",
+      "sha256": "REPLACE_WITH_REAL_SHA256"
+    }
+  ]
+}
