@@ -1,0 +1,26 @@
+[package]
+name = "voice-agent"
+version = "0.1.0"
+description = "Local voice-to-action agent for macOS"
+license = "MIT"
+edition = "2021"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["tray-icon", "macos-private-api", "image-png"] }
+serde_json = "1"
+ureq = { version = "2", default-features = false, features = ["json"] }
+
+[profile.release]
+strip = true
+lto = true
+codegen-units = 1
+opt-level = "s"
+
+# Proc-macro helpers must not be stripped: newer macOS linkers then refuse to
+# load them ("mis-aligned LINKEDIT string pool").
+[profile.release.build-override]
+strip = false
+debug = false

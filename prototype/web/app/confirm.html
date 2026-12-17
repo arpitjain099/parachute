@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Voice Agent: confirm</title>
+<link rel="stylesheet" href="app.css">
+<style>
+  body { background: var(--raised); overflow: hidden; }
+  .card-win { height: 100vh; display: flex; flex-direction: column; gap: 16px; padding: 22px; }
+  .top { display: flex; align-items: center; gap: 10px; }
+  .count { margin-left: auto; font-size: 12px; color: var(--dim); font-variant-numeric: tabular-nums; }
+  .title { font-size: 24px; line-height: 1.2; overflow-wrap: anywhere; }
+  .summary { font-size: 14px; color: var(--muted); margin-top: 8px; line-height: 1.5; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+  .body { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 16px; padding: 4px; margin: -4px; }
+  .list { border: 1px solid var(--line); border-radius: 12px; background: #171A20; padding: 6px 0; }
+  .li { display: flex; align-items: center; gap: 10px; padding: 6px 14px; font-size: 14px; min-height: 36px; }
+  .li svg { color: var(--dim); }
+  .li .n { flex: 1; min-width: 0; }
+  .more { padding: 6px 14px 4px; font-size: 13px; color: var(--dim); }
+  .said { font-size: 13px; color: var(--muted); line-height: 1.5; overflow-wrap: anywhere; }
+  .said q { color: var(--text); quotes: "\201C" "\201D"; }
+  .fieldbox textarea { min-height: 120px; }
+  .buttons { display: flex; gap: 8px; }
+  .buttons .btn { height: 44px; flex: 1; font-size: 14px; }
+  .buttons .btn-main { flex: 1.3; }
+  .buttons .btn-main { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .btn.is-default { outline: 2px solid var(--mint); outline-offset: 2px; }
+  .btn.cancel.is-default { border: 2px solid var(--mint); background: #232730; outline: 0; }
+  .hint { font-size: 12px; color: var(--dim); text-align: center; }
+  .opts { display: flex; flex-direction: column; gap: 8px; }
+  .opts .btn { height: 48px; justify-content: flex-start; padding: 0 16px; font-size: 15px; }
+  .gone { margin: auto; color: var(--dim); font-size: 14px; }
+</style>
+</head>
+<body>
+<main class="card-win" id="win" aria-live="polite"><div class="gone">Waiting...</div></main>
+<script src="app.js"></script>
+<script>
+const win = $("#win");
+let prompt = null, utterance = "", edit = false, edits = {}, sending = false, errMsg = "", shown = "";
+
+function fieldValue(f) { return Object.prototype.hasOwnProperty.call(edits, f.name) ? edits[f.name] : f.value; }
+function isList(f) { return Array.isArray(f.value); }
+function sameVal(a, b) { return JSON.stringify(a) === JSON.stringify(b); }
+
+function renderFields(p) {
+  return (p.fields || []).map((f, i) => {
+    const id = "f" + i, v = fieldValue(f);
+    if (isList(f) && f.name === "paths") {
+      const rows = v.map((x, j) => `<div class="li">${icon("file", 16)}<span class="n ellipsis" title="${esc(x)}">${esc(x)}</span>
+        <button class="btn btn-icon" data-drop="${esc(f.name)}" data-i="${j}" aria-label="Keep this file: ${esc(x)}">${icon("x", 14, 2.5)}</button></div>`).join("");
+      return `<div class="fieldbox"><div class="label">${esc(f.label || f.name)}</div><div class="list">${rows || '<div class="more">Nothing left. Cancel, or put one back by cancelling and asking again.</div>'}</div></div>`;
+    }
+    if (isList(f) || f.multiline) {
+      const text = isList(f) ? v.join("\n") : v;
+      return `<div class="fieldbox"><label class="label" for="${id}">${esc(f.label || f.name)}${isList(f) ? " (one per line)" : ""}</label>
+        <textarea class="input" id="${id}" data-name="${esc(f.name)}" data-list="${isList(f) ? 1 : 0}" rows="5" spellcheck="false">${esc(text)}</textarea></div>`;
+    }
+    return `<div class="fieldbox"><label class="label" for="${id}">${esc(f.label || f.name)}</label>
+      <input class="input" id="${id}" data-name="${esc(f.name)}" data-list="0" value="${esc(v)}" spellcheck="false" autocomplete="off"></div>`;
+  }).join("");
+}
+
+function renderConfirm(p) {
+  const items = p.items || [], hasFields = (p.fields || []).length > 0;
+  const def = p.default === "confirm" ? "confirm" : "cancel";
+  const label = p.confirm_label || "Confirm";
+  let body = "";
+  if (edit && hasFields) body = renderFields(p);
+  else if (items.length) {
+    const shownItems = items.slice(0, 6);
+    body = `<div class="list">${shownItems.map((x) => `<div class="li">${icon("file", 16)}<span class="n ellipsis" title="${esc(x)}">${esc(x)}</span></div>`).join("")}
+      ${items.length > shownItems.length ? `<div class="more">and ${items.length - shownItems.length} more</div>` : ""}</div>`;
+  }
+  const emptyPaths = edit && (p.fields || []).some((f) => isList(f) && f.name === "paths" && fieldValue(f).length === 0);
+  return `
+    <div class="top"><span class="chip amber">Needs your OK</span><span class="count" id="count"></span></div>
+    <div><h1 class="title">${esc(p.title)}</h1>${p.summary && (!items.length || edit) ? `<p class="summary">${esc(p.summary)}</p>` : ""}</div>
+    <div class="body">${body}
+      ${utterance ? `<div class="said">You said: <q>${esc(utterance)}</q>.</div>` : ""}</div>
+    ${errMsg ? `<div class="err" role="alert">${esc(errMsg)}</div>` : ""}
+    <div class="buttons">
+      <button class="btn cancel${def === "cancel" && !edit ? " is-default" : ""}" data-act="cancel">Cancel</button>
+      ${hasFields ? `<button class="btn" data-act="edit">${edit ? "Done editing" : "Edit"}</button>` : ""}
+      <button class="btn btn-amber btn-main${def === "confirm" && !edit ? " is-default" : ""}" data-act="confirm"${emptyPaths ? " disabled" : ""} title="${esc(label)}">${esc(label)}</button>
+    </div>
+    <div class="hint">Return picks ${def === "cancel" ? "Cancel" : esc(label)}. Escape cancels.</div>`;
+}
+
+function renderChoose(p) {
+  return `
+    <div class="top"><span class="chip">Your choice</span><span class="count" id="count"></span></div>
+    <h1 class="title">${esc(p.title)}</h1>
+    <div class="body"><div class="opts" role="group" aria-label="${esc(p.title)}">
+      ${(p.options || []).map((o, i) => `<button class="btn" data-choice="${i}">${esc(o)}</button>`).join("")}</div></div>
+    ${errMsg ? `<div class="err" role="alert">${esc(errMsg)}</div>` : ""}
+    <div class="buttons"><button class="btn cancel" data-act="cancel">Cancel</button></div>
+    <div class="hint">Escape cancels.</div>`;
+}
+
+function render(focus) {
+  if (!prompt) { win.innerHTML = '<div class="gone">Nothing to confirm.</div>'; return; }
+  const keep = document.activeElement && document.activeElement.id;
+  const scroll = $(".body", win) ? $(".body", win).scrollTop : 0;
+  win.innerHTML = prompt.kind === "choose" ? renderChoose(prompt) : renderConfirm(prompt);
+  const b = $(".body", win); if (b) b.scrollTop = scroll;
+  tickCount();
+  if (focus === "default") {
+    const t = prompt.kind === "choose" ? $("[data-choice]", win) : $(".is-default", win);
+    if (t) t.focus();
+  } else if (keep && document.getElementById(keep)) {
+    document.getElementById(keep).focus();
+  } else if (focus) { const t = $(focus, win); if (t) t.focus(); }
+}
+
+function tickCount() {
+  const el = $("#count"); if (!el || !prompt || !prompt.expires_at) return;
+  const s = Math.max(0, Math.ceil(prompt.expires_at - Date.now() / 1000));
+  el.textContent = s > 0 ? "Cancels by itself in " + (s >= 120 ? Math.round(s / 60) + " min" : s + " s") : "Cancelling...";
+}
+setInterval(tickCount, 500);
+
+function collect() {
+  /* Read edited text fields into `edits`. */
+  $$("[data-name]", win).forEach((el) => {
+    const f = (prompt.fields || []).find((x) => x.name === el.dataset.name); if (!f) return;
+    const val = el.dataset.list === "1" ? el.value.split("\n").map((x) => x.trim()).filter(Boolean) : el.value;
+    if (!sameVal(val, f.value)) edits[f.name] = val; else delete edits[f.name];
+  });
+}
+
+async function send(body) {
+  if (sending) return;
+  sending = true; errMsg = "";
+  $$("button", win).forEach((b) => { b.disabled = true; });
+  try {
+    await api("/api/ui/answer", Object.assign({ id: prompt.id }, body));
+    prompt = null; shown = "";
+    win.innerHTML = '<div class="gone">Done.</div>';
+    await tauri("close_window", { name: "confirm" });
+  } catch (e) {
+    errMsg = e.message || "Could not send your answer.";
+    sending = false; render("default");
+    return;
+  }
+  sending = false;
+}
+
+function answer(act) {
+  if (!prompt) return;
+  if (act === "cancel") return send({ answer: "cancel" });
+  collect();
+  const body = { answer: "confirm" };
+  if (Object.keys(edits).length) body.fields = Object.assign({}, edits);
+  /* Fields are only sent when changed; unchanged ones keep the arguments the agent chose. */
+  send(body);
+}
+
+win.addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b || sending) return;
+  if (b.dataset.drop) {
+    collect();
+    const f = prompt.fields.find((x) => x.name === b.dataset.drop);
+    const cur = fieldValue(f).slice(); cur.splice(Number(b.dataset.i), 1);
+    if (sameVal(cur, f.value)) delete edits[f.name]; else edits[f.name] = cur;
+    render("[data-confirm]"); const nxt = $("[data-act=edit]", win); if (nxt) nxt.focus(); return;
+  }
+  if (b.dataset.choice !== undefined) return send({ choice: prompt.options[Number(b.dataset.choice)] });
+  if (b.dataset.act === "edit") {
+    if (edit) collect();
+    edit = !edit; render(); const nb = $("[data-act=edit]", win); if (nb) nb.focus();
+    if (edit) { const first = $("input, textarea", win); if (first) first.focus(); }
+    return;
+  }
+  if (b.dataset.act) answer(b.dataset.act);
+});
+
+document.addEventListener("keydown", (e) => {
+  if (!prompt || sending) return;
+  if (e.key === "Escape") { e.preventDefault(); send({ answer: "cancel" }); return; }
+  if (e.key === "Enter") {
+    const t = e.target.tagName;
+    if (t === "BUTTON") return;                       /* the browser clicks the focused button */
+    if (t === "TEXTAREA" || t === "INPUT") {
+      if (e.metaKey || e.ctrlKey) { e.preventDefault(); answer("confirm"); }
+      return;
+    }
+    e.preventDefault();
+    if (prompt.kind === "confirm") answer(prompt.default === "confirm" ? "confirm" : "cancel");
+  }
+});
+
+poll(async () => {
+  if (sending) return;
+  let u;
+  try { u = await api("/api/ui"); } catch (e) { return; }
+  utterance = u.utterance || "";
+  const p = u.prompt;
+  if (!p) { if (prompt && !sending) { prompt = null; shown = ""; render(); } return; }
+  if (p.id !== shown) {
+    prompt = p; shown = p.id; edit = false; edits = {}; errMsg = "";
+    render("default");
+  } else {
+    prompt.expires_at = p.expires_at;
+  }
+}, 300);
+</script>
+</body>
+</html>

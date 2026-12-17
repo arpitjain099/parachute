@@ -1,0 +1,35 @@
+#!/bin/sh
+# Freezes the Python server into one executable for the Mac app.
+# Output: app/src-tauri/binaries/voice-agent-server-<target triple>
+set -eu
+cd "$(dirname "$0")/.."
+
+PY=.venv/bin/python
+if [ ! -x "$PY" ]; then
+  echo "Run ./scripts/setup.sh first (it creates .venv)." >&2
+  exit 1
+fi
+if ! "$PY" -c "import PyInstaller" 2>/dev/null; then
+  uv pip install --python "$PY" "pyinstaller==6.22.3"
+fi
+
+TRIPLE="$(rustc -vV | sed -n 's/^host: //p')"
+OUT=app/src-tauri/binaries
+WORK=app/.build/pyinstaller
+mkdir -p "$OUT" "$WORK"
+
+"$PY" -m PyInstaller --noconfirm --clean --onefile \
+  --name voice-agent-server \
+  --distpath "$WORK/dist" --workpath "$WORK/work" --specpath "$WORK" \
+  --paths . \
+  --collect-submodules prototype \
+  --collect-data dateparser \
+  --add-data "$PWD/prototype/applescript:prototype/applescript" \
+  --add-data "$PWD/prototype/prompts:prototype/prompts" \
+  --add-data "$PWD/prototype/web:prototype/web" \
+  --add-data "$PWD/prototype/skills/gmail_rows.js:prototype/skills" \
+  --add-data "$PWD/models.json:." \
+  app/server_entry.py
+
+cp "$WORK/dist/voice-agent-server" "$OUT/voice-agent-server-$TRIPLE"
+echo "Built $OUT/voice-agent-server-$TRIPLE"

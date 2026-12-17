@@ -25,6 +25,7 @@ def fast(text):
 
 @pytest.mark.parametrize("text,expected", [
     ("Open Safari.", [("open_app", {"name": "Safari"})]),
+    ("notes", [("open_app", {"name": "Notes"})]),  # command mode: a bare app name opens it
     ("um can you open slack please", [("open_app", {"name": "Slack"})]),
     ("open safary", [("open_app", {"name": "Safari"})]),
     ("open vs code", [("open_app", {"name": "Visual Studio Code"})]),
@@ -50,7 +51,7 @@ def test_fast_intents(text, expected):
     "i need to open the window later",
     "open the pod bay doors",       # not an installed app: left to the model
     "close the deal by friday",
-    "notes",                         # a bare app name is not a command
+    "safary notes",                  # a bare name opens only on an exact match, never a fuzzy guess
 ])
 def test_no_fast_match(text):
     assert fast(text) is None
@@ -161,3 +162,53 @@ def test_parse_text_calls_shapes():
     assert parse_text_calls('Sure! [{"tool":"mute"}]') == [ToolCall("mute", {})]
     assert parse_text_calls("no json here") == []
     assert strip_think("<think>hmm</think> hello") == "hello"
+
+
+# Real speech: polite wrappers, self-corrections, hesitations, speech-to-text splits.
+def routed(text):
+    from prototype.text import command_form
+
+    cmd = command_form(normalize(text))
+    if cmd is None:
+        return None
+    r = fast_intents.match(cmd, APPS, NOW)
+    return None if r is None else [(c.tool, c.args) for c in r.calls]
+
+
+@pytest.mark.parametrize("text,tool", [
+    ("would you mind turning the volume down a bit", "set_volume"),
+    ("sorry to bother you but can you open notes", "open_app"),
+    ("uh open, no wait, quit spotify", "quit_app"),
+    ("open figma, um, sorry, open notion", "open_app"),
+    ("open you tube", "open_url"),
+    ("turn the volume too fifty", "set_volume"),
+    ("do you know my address", "recall"),
+    ("stop remembering my address", "forget"),
+])
+def test_messy_speech_routes(text, tool):
+    out = routed(text)
+    assert out and out[-1][0] == tool, out
+
+
+def test_correction_keeps_only_the_corrected_command():
+    assert routed("uh open, no wait, quit spotify") == [("quit_app", {"name": "Spotify"})]
+
+
+def test_unclear_correction_is_left_to_the_model():
+    assert routed("set a reminder for, um, thursday, actually friday at 3 to call the bank") is None
+
+
+@pytest.mark.parametrize("text", [
+    "tell him to open the file before the meeting",
+    "can you send me the deck when it's ready",
+    "we should search for a better vendor",
+    "I need to remind myself to stop procrastinating",
+])
+def test_dictation_still_does_nothing(text):
+    assert routed(text) is None
+
+
+def test_spoken_email_is_joined():
+    from prototype.text import command_form
+
+    assert "alex.kim@work.com" in command_form(normalize("don't forget that alex kim's email is alex dot kim at work dot com"))

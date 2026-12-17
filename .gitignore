@@ -8,3 +8,8 @@ tests/.tmp-home/
 .DS_Store
 *.log
 .env
+app/node_modules/
+app/.build/
+app/src-tauri/target/
+app/src-tauri/gen/
+app/src-tauri/binaries/

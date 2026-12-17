@@ -331,6 +331,11 @@ def match_single(t: str, apps: AppIndex, now: datetime, raw: str = "") -> Option
     m = re.fullmatch(r"(?:what(?:'s| is)|find|look up|get(?: me)?|give me|show me)\s+(.+?)(?:'s|s'|s)? (?:e-?mail|email address|phone|phone number|number|mobile|contact(?: info| details)?|address)(?: address)?", t)
     if m:
         return FastResult([ToolCall("lookup_contact", {"name": m.group(1).strip()})])
+    # A bare app name ("safari", "zoom") opens it. Exact names only: no fuzzy guesses.
+    if 0 < len(t.split()) <= 2:
+        app = apps.resolve(t, cutoff=0.95)
+        if app:
+            return FastResult([ToolCall("open_app", {"name": app})])
     return None
 
 
@@ -359,4 +364,19 @@ def match(text: str, apps: AppIndex, now: Optional[datetime] = None, raw: str = 
                 notes.append(r.note)
         if calls:
             return FastResult(calls, note=" ".join(notes))
-    return match_single(t, apps, now)
+    single = match_single(t, apps, now)
+    if single is not None:
+        return single
+    # "set the volume to twenty, open zoom, and quit slack": commas are gone
+    # after normalize, so also split before each command verb.
+    parts = [p for p in re.split(r"\s+(?:and\s+)?(?=(?:open|quit|close|launch|mute|unmute|pause|resume|play|"
+                                 r"set the volume|turn (?:it|the volume)|go to|google|remind me)\b)", t) if p]
+    if 1 < len(parts) <= 3:
+        calls = []
+        for p in parts:
+            r = match_single(p.strip(), apps, now)
+            if not r or r.cancel:
+                return None
+            calls.extend(r.calls)
+        return FastResult(calls)
+    return None

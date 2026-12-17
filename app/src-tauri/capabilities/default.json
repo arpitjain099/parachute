@@ -1,0 +1,10 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "app-pages",
+  "description": "Pages served by the local Voice Agent server may open and close the app's own windows.",
+  "windows": ["popover", "onboarding", "settings", "pill", "confirm"],
+  "remote": {
+    "urls": ["http://127.0.0.1:8765/app/*"]
+  },
+  "permissions": ["core:default"]
+}

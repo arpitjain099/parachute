@@ -1,0 +1,70 @@
+name: Release Mac app
+
+# Push a tag like v0.1.0 to build Voice Agent.app and attach the .dmg to a
+# GitHub Release. Without Apple signing secrets the app is unsigned (testers
+# use System Settings > Privacy & Security > Open Anyway once). Add these
+# repository secrets later to sign and notarize, with no code change:
+#   APPLE_CERTIFICATE (base64 .p12), APPLE_CERTIFICATE_PASSWORD,
+#   APPLE_SIGNING_IDENTITY, APPLE_ID, APPLE_PASSWORD (app-specific), APPLE_TEAM_ID
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-macos:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+
+      - name: Python environment
+        run: |
+          uv venv --python 3.12 .venv
+          uv pip install --python .venv/bin/python -r prototype/requirements.txt
+
+      - name: Tests
+        run: .venv/bin/python -m pytest -q tests
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Freeze the server
+        run: ./app/build-server.sh
+
+      - name: Build the app
+        working-directory: app
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          npm ci
+          npx tauri build
+
+      - name: Attach to the release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          DMG=$(ls app/src-tauri/target/release/bundle/dmg/*.dmg | head -1)
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || \
+            gh release create "$GITHUB_REF_NAME" --draft --title "Voice Agent $GITHUB_REF_NAME" \
+              --notes "Mac app (Apple Silicon). Needs Handy and Ollama; the app's setup walks you through both."
+          gh release upload "$GITHUB_REF_NAME" "$DMG" --clobber
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: voice-agent-macos
+          path: app/src-tauri/target/release/bundle/dmg/*.dmg

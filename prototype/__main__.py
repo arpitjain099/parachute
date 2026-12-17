@@ -90,8 +90,11 @@ def cmd_serve(args: argparse.Namespace, cfg: Dict[str, Any]) -> int:
     if not ok:
         print("Note: Handy isn't connected yet (" + "; ".join(problems) + "). Run ./va handy connect. "
               "You can still test with ./va say \"...\"")
-    agent = build(cfg)
-    serve(cfg, agent, notify=not args.quiet)
+    from .live import LiveState
+
+    live = LiveState()
+    agent = build(cfg, live=live)
+    serve(cfg, agent, notify=not args.quiet, live=live)
     return 0
 
 

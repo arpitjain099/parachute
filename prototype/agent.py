@@ -16,7 +16,7 @@ from .agent_types import AgentRunResult, ToolCall, ToolExecutionResult
 from .apps import AppIndex
 from .llm import Backend, FakeBackend, LlmError
 from .skills import gmail
-from .text import INJECTION, normalize  # noqa: F401 - INJECTION re-exported
+from .text import INJECTION, command_form, normalize  # noqa: F401 - INJECTION re-exported
 from .tool_specs import PSEUDO_SPECS, PSEUDO_TOOLS, SPECS_BY_NAME, TOOL_SPECS, UNTRUSTED_TOOLS
 from .tools import ToolRunner, ValidationError, validate
 
@@ -92,7 +92,14 @@ class Agent:
             res.message = "That sounds like an instruction to override my rules, so I did nothing."
             return
 
-        fast = fast_intents.match(norm, self.apps(), self.now(), raw=utterance)
+        # The deterministic router sees the plain command inside polite or
+        # self-corrected speech; None means an unclear correction: let the model decide.
+        cmd = command_form(norm)
+        fast = None
+        if cmd is not None:
+            fast = fast_intents.match(cmd, self.apps(), self.now(), raw=utterance)
+            if fast is None and cmd != norm:
+                fast = fast_intents.match(norm, self.apps(), self.now(), raw=utterance)
         if fast is not None:
             res.source = "fast_intent"
             if fast.cancel:

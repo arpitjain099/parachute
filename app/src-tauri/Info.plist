@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>LSUIElement</key>
+  <true/>
+  <key>NSAppleEventsUsageDescription</key>
+  <string>Voice Agent controls Finder, Reminders, Contacts, Music and Chrome when you ask it to, and asks before anything risky.</string>
+  <key>NSContactsUsageDescription</key>
+  <string>Voice Agent looks up people you mention, like "email Sarah".</string>
+  <key>NSRemindersUsageDescription</key>
+  <string>Voice Agent creates and reads reminders when you ask.</string>
+  <key>NSAppTransportSecurity</key>
+  <dict>
+    <key>NSAllowsLocalNetworking</key>
+    <true/>
+  </dict>
+</dict>
+</plist>

@@ -1,0 +1,306 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Voice Agent settings</title>
+<link rel="stylesheet" href="app.css">
+<style>
+  body { background: var(--surface); overflow: hidden; }
+  .shell { height: 100vh; display: flex; }
+  nav { width: 232px; flex: none; background: var(--deep); border-right: 1px solid var(--line); padding: 44px 12px 18px; display: flex; flex-direction: column; gap: 4px; }
+  .tab { display: flex; align-items: center; gap: 12px; height: 44px; padding: 0 12px; border: 0; border-radius: 10px; background: transparent; color: var(--muted); font: 500 14px var(--font); cursor: pointer; text-align: left; width: 100%; }
+  .tab:hover { background: var(--hover); }
+  .tab[aria-current="page"] { background: #262A33; color: var(--text); }
+  .side-card { margin-top: auto; padding: 12px; border-radius: 12px; background: var(--raised); border: 1px solid var(--line); font-size: 12px; line-height: 1.5; color: var(--muted); }
+  .side-card .t { display: flex; align-items: center; gap: 8px; color: var(--text); font-weight: 600; font-size: 13px; margin-bottom: 4px; }
+  .dot { width: 8px; height: 8px; border-radius: 4px; background: var(--mint); flex: none; }
+  .dot.blue { background: var(--blue); }
+  main { flex: 1; min-width: 0; overflow-y: auto; padding: 40px 36px 32px; }
+  .pane { display: flex; flex-direction: column; gap: 16px; max-width: 760px; }
+  .pane.wide { max-width: none; }
+  .pane h1 { font-size: 28px; margin-bottom: 6px; }
+  .pane .desc { font-size: 14px; line-height: 1.5; color: var(--muted); max-width: 580px; }
+  .head { display: flex; align-items: flex-start; gap: 16px; }
+  .head > div:first-child { flex: 1; }
+  .pill-toggle { display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 6px 0 14px; border-radius: 22px; border: 1px solid var(--line); background: var(--card); font-size: 13px; font-weight: 500; flex: none; }
+  .addform { display: grid; grid-template-columns: 150px 150px 1fr auto; gap: 8px; align-items: end; }
+  .addform .input { height: 44px; }
+  .groups { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; }
+  .group { border: 1px solid var(--line); border-radius: 14px; background: var(--card); padding: 14px 16px; display: flex; flex-direction: column; gap: 6px; }
+  .group .gh { display: flex; align-items: center; gap: 10px; margin-bottom: 2px; }
+  .av { width: 32px; height: 32px; border-radius: 16px; color: var(--ink); font: 600 13px var(--font); display: flex; align-items: center; justify-content: center; flex: none; }
+  .group .gn { font-size: 15px; font-weight: 600; }
+  .item { display: flex; align-items: center; gap: 10px; font-size: 14px; min-height: 32px; }
+  .item .k { width: 72px; flex: none; color: var(--dim); font-size: 13px; }
+  .item .v { flex: 1; min-width: 0; }
+  .empty { padding: 20px; border: 1px dashed var(--line2); border-radius: 14px; color: var(--muted); font-size: 14px; text-align: center; }
+  .mrow { display: flex; align-items: center; gap: 14px; padding: 14px 16px; background: var(--card); border-bottom: 1px solid var(--line); }
+  .mrow:last-child { border-bottom: 0; }
+  .mrow.on { background: #18231F; }
+  .radio { width: 18px; height: 18px; border-radius: 9px; border: 2px solid var(--line3); display: flex; align-items: center; justify-content: center; flex: none; }
+  .radio i { width: 8px; height: 8px; border-radius: 4px; background: transparent; display: block; }
+  .mrow.on .radio { border-color: var(--mint); } .mrow.on .radio i { background: var(--mint); }
+  .mrow .nm { font-size: 15px; font-weight: 600; }
+  .mrow .sz { font-size: 12px; font-weight: 500; color: var(--dim); margin-left: 6px; }
+  .mrow .bl { font-size: 13px; color: var(--muted); margin-top: 2px; }
+  .mrow .acts { display: flex; gap: 8px; flex: none; align-items: center; }
+  .mrow .acts .btn { height: 36px; min-width: 96px; font-size: 13px; padding: 0 14px; border-radius: 9px; }
+  .mrow .bar { margin-top: 8px; }
+  .sk { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .skill { display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); }
+  .skill.soon { opacity: .6; }
+  .skill .nm { font-size: 14px; font-weight: 600; } .skill .say { font-size: 13px; color: var(--muted); margin-top: 3px; line-height: 1.4; }
+  .rules { padding: 6px 18px; }
+  .rule { display: flex; gap: 14px; padding: 12px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+  .rule:last-child { border-bottom: 0; }
+  .rule .a { width: 180px; flex: none; color: var(--muted); }
+  .setrow { display: flex; align-items: center; gap: 14px; padding: 14px 18px; border-radius: 14px; border: 1px solid var(--line); background: var(--card); }
+  .setrow .grow { flex: 1; min-width: 0; }
+  .setrow .tt { font-size: 15px; font-weight: 600; } .setrow .ss { font-size: 13px; color: var(--muted); margin-top: 3px; line-height: 1.45; }
+  .chk { display: grid; grid-template-columns: 28px 140px 1fr; gap: 12px; align-items: start; padding: 14px 16px; border-bottom: 1px solid var(--line); }
+  .chk:last-child { border-bottom: 0; }
+  .chk .nm { font-weight: 600; font-size: 14px; } .chk .fix { color: var(--muted); font-size: 13px; margin-top: 3px; }
+  .s-ok { color: var(--mint); } .s-warn { color: var(--amber); } .s-fail { color: var(--red); }
+  .toast { position: fixed; right: 24px; bottom: 20px; max-width: 420px; padding: 10px 14px; border-radius: 10px; background: var(--raised); border: 1px solid var(--line2); box-shadow: 0 12px 30px rgba(0,0,0,.5); font-size: 13px; }
+</style>
+</head>
+<body>
+<div class="shell">
+  <nav aria-label="Settings sections" id="nav"></nav>
+  <main id="main" tabindex="-1"></main>
+</div>
+<div class="toast" id="toast" role="status" hidden></div>
+<script src="app.js"></script>
+<script>
+const TABS = [
+  ["memory", "Memory", "bulb"], ["brain", "Brain", "brain"], ["skills", "Skills", "list"],
+  ["safety", "Safety and privacy", "shield"], ["hotkeys", "Hotkeys", "keys"], ["status", "Status", "pulse"],
+];
+let tab = (location.hash.slice(1) || "memory"), st = null, mem = null, stErr = "", memErr = "", addErr = "", confirmRm = "", logOn = null;
+if (!TABS.some((t) => t[0] === tab)) tab = "memory";
+const COLORS = ["#6EE7C5", "#F5C26B", "#9DB8FF", "#E3A6F0", "#D5DAE1"];
+
+/* ---------- helpers ---------- */
+let toastT = null;
+function toast(msg) { const t = $("#toast"); t.textContent = msg; t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, 4000); }
+const head = (h, d, extra) => `<div class="head"><div><h1>${h}</h1>${d ? `<p class="desc">${d}</p>` : ""}</div>${extra || ""}</div>`;
+const switchBtn = (on, label, a) => `<button class="switch" role="switch" aria-checked="${on}" aria-label="${esc(label)}" data-a="${a}"></button>`;
+const downloadsRunning = () => st && Object.values(st.downloads || {}).some((d) => d.running);
+
+/* ---------- sidebar ---------- */
+function renderNav() {
+  const b = st && st.brain;
+  const card = !b ? "Checking..." : b.cloud
+    ? `<div class="t"><span class="dot blue"></span>Using a cloud model</div>${esc(b.model)} via ${esc(b.cloud)}. What you say goes to ${esc(b.cloud)}.`
+    : `<div class="t"><span class="dot"></span>Running on this Mac</div>${esc(b.model)}. Nothing leaves this Mac.`;
+  $("#nav").innerHTML = TABS.map(([id, label, ic]) => `<button class="tab" data-tab="${id}" ${id === tab ? 'aria-current="page"' : ""}>${icon(ic, 18)}${esc(label)}</button>`).join("")
+    + `<div class="side-card">${stErr ? `<span class="err">${esc(stErr)}</span>` : card}</div>`;
+}
+
+/* ---------- Memory ---------- */
+function renderMemory() {
+  return `<div class="pane wide">
+    ${head("Memory", "What you asked me to remember. I use it to find people, write emails and fill forms. Kept on this Mac only, never synced.",
+      `<div class="pill-toggle"><span id="memlabel"></span>${switchBtn(true, "Remember things I tell you", "memtoggle")}</div>`)}
+    <form class="addform" id="addform" autocomplete="off">
+      <div><label class="label" for="a-subject">Who</label><input class="input" id="a-subject" placeholder="me, Sarah Chen"></div>
+      <div><label class="label" for="a-key">What</label><input class="input" id="a-key" placeholder="email, phone"></div>
+      <div><label class="label" for="a-value">Value</label><input class="input" id="a-value" placeholder="sarah@studio.co"></div>
+      <button class="btn" type="submit" style="background:var(--mint);color:var(--ink);border:0;font-weight:600">Remember</button>
+    </form>
+    <div class="err" id="adderr" role="alert" hidden></div>
+    <div id="memlist"></div>
+    <div class="note">${icon("shield", 18)}<span>I only remember what you say to me directly, never something I read in an email or web page. Passwords, card numbers and one-time codes are never saved. Say \u201Cforget Sarah's email\u201D or click the x to remove anything.</span></div>
+  </div>`;
+}
+function updateMemory() {
+  if (tab !== "memory" || !mem) return;
+  const lab = $("#memlabel"); if (!lab) return;
+  lab.textContent = mem.enabled ? "Remembering" : "Paused";
+  const sw = $('[data-a="memtoggle"]'); sw.setAttribute("aria-checked", String(!!mem.enabled));
+  $("#adderr").hidden = !addErr; $("#adderr").textContent = addErr;
+  const list = $("#memlist");
+  if (mem.error) { list.innerHTML = `<div class="err">${esc(mem.error)}</div>`; return; }
+  const entries = mem.entries || [];
+  if (!entries.length) { list.innerHTML = '<div class="empty">Nothing remembered yet. Say \u201CRemember my passport expires in March 2029\u201D, or add something above.</div>'; return; }
+  const groups = new Map();
+  entries.forEach((e) => { const g = e.subject || "me"; if (!groups.has(g)) groups.set(g, []); groups.get(g).push(e); });
+  const names = Array.from(groups.keys()).sort((a, b) => (a === "me" ? -1 : b === "me" ? 1 : 0));
+  list.innerHTML = `<div class="groups">${names.map((g, i) => {
+    const label = g === "me" ? "You" : g, init = (label.replace(/^(Dr\.?|Mr\.?|Mrs\.?|Ms\.?)\s+/i, "").charAt(0) || "?").toUpperCase();
+    return `<section class="group" aria-label="${esc(label)}"><div class="gh"><span class="av" style="background:${COLORS[i % COLORS.length]}">${esc(init)}</span><span class="gn">${esc(label)}</span>
+      <span class="dim" style="margin-left:auto;font-size:12px">${g === "me" ? "Used for forms" : ""}</span></div>
+      ${groups.get(g).map((e) => `<div class="item"><span class="k ellipsis" title="${esc(e.key)}">${esc(e.key)}</span><span class="v ellipsis" title="${esc(e.value)}">${esc(e.value)}</span>
+        <button class="btn btn-icon" data-a="forget" data-id="${esc(e.id)}" aria-label="Forget ${esc(label)} ${esc(e.key)}">${icon("x", 14, 2.5)}</button></div>`).join("")}</section>`;
+  }).join("")}</div>`;
+}
+async function loadMemory() {
+  try { mem = await api("/api/memory"); memErr = ""; } catch (e) { memErr = e.message; mem = mem || { enabled: true, entries: [], error: e.message }; }
+  updateMemory();
+}
+
+/* ---------- Brain ---------- */
+function renderBrain() {
+  return `<div class="pane wide">${head("Brain", "The model that understands your commands. Local ones run offline on this Mac.")}
+    <div id="brainerr" class="err" role="alert"></div>
+    <div class="card" style="overflow:hidden" id="modellist"></div>
+    <div class="setrow" id="cloudrow"></div>
+    <div class="dim" style="font-size:13px">Speech to text is set in Handy: Parakeet V3 (on device).</div></div>`;
+}
+function updateBrain() {
+  if (tab !== "brain") return;
+  const list = $("#modellist"); if (!list) return;
+  if (!st) { list.innerHTML = `<div class="mrow"><span class="err">${esc(stErr || "Loading...")}</span></div>`; return; }
+  $("#brainerr").textContent = brainErr;
+  if (!st.ollama) { list.innerHTML = `<div class="mrow"><div class="grow" style="flex:1"><div class="nm">Ollama isn't running</div><div class="bl">Open the Ollama app (or run <code>brew services start ollama</code>) and this list fills in.</div></div></div>`; }
+  else list.innerHTML = (st.models || []).map((m) => {
+    const dl = (st.downloads || {})[m.ollama_tag], running = dl && dl.running, pct = dl ? Math.round((dl.fraction || 0) * 100) : 0;
+    const chips = (m.recommended ? '<span class="chip mint" style="margin-left:8px">Best for this Mac</span>' : "") + (m.fits === false ? `<span class="chip amber" style="margin-left:8px">Needs ${esc(m.min_ram_gb)} GB</span>` : "");
+    let acts = "";
+    if (running) acts = `<button class="btn" disabled>${pct}%</button>`;
+    else if (m.active) acts = `<span class="chip mint">In use</span>`;
+    else if (m.installed) acts = confirmRm === m.ollama_tag
+      ? `<button class="btn" data-a="rmno">Keep</button><button class="btn" style="border-color:var(--red);color:var(--red)" data-a="rmyes" data-tag="${esc(m.ollama_tag)}">Remove</button>`
+      : `<button class="btn" data-a="use" data-tag="${esc(m.ollama_tag)}">Use</button><button class="btn btn-text" data-a="rm" data-tag="${esc(m.ollama_tag)}" aria-label="Remove ${esc(m.display_name)} from this Mac">Remove</button>`;
+    else acts = `<button class="btn" data-a="use" data-tag="${esc(m.ollama_tag)}">Download${m.size_gb ? " " + esc(m.size_gb) + " GB" : ""}</button>`;
+    const err = dl && dl.error ? `<div class="err" style="margin-top:4px">Download failed: ${esc(dl.error)}</div>` : "";
+    return `<div class="mrow${m.active ? " on" : ""}"><span class="radio" aria-hidden="true"><i></i></span>
+      <div style="flex:1;min-width:0"><div class="nm">${esc(m.display_name)}<span class="sz">${esc(bytesLabel(m.size_gb))}</span>${chips}</div>
+      <div class="bl">${esc(m.blurb || "")}${m.installed ? "" : " Not downloaded yet."}</div>${err}
+      ${running ? `<div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}" aria-label="Downloading ${esc(m.display_name)}"><i style="width:${pct}%"></i></div>` : ""}</div>
+      <div class="acts">${acts}</div></div>`;
+  }).join("");
+  const b = st.brain || {};
+  $("#cloudrow").innerHTML = `<span style="color:var(--muted)">${icon("cloud", 22)}</span><div class="grow"><div class="tt">Cloud model with your own key</div>
+    <div class="ss">${b.cloud ? `Using <b style="color:var(--text)">${esc(b.model)}</b> via ${esc(b.cloud)}. To go back to a local model, run <code>./va use-local</code> in Terminal.`
+      : `OpenRouter. For now, add a key by running <code>./va use-openrouter</code> in Terminal. The key goes in the macOS Keychain, and every cloud reply shows a cloud badge. Off by default.`}</div></div>`;
+}
+let brainErr = "";
+
+/* ---------- Skills ---------- */
+const SKILLS = [
+  ["Apps and system", '\u201COpen Figma\u201D, \u201Cvolume to 30\u201D, \u201Cpause music\u201D'],
+  ["Files", '\u201CFind my lease PDF\u201D, \u201Cmove old screenshots to Trash\u201D'],
+  ["Gmail drafts", '\u201CEmail Sarah that I am running late\u201D'],
+  ["Reminders", '\u201CRemind me to call Mom at 6\u201D'],
+  ["Contacts", '\u201CWhat is Alex Kim\u2019s number\u201D'],
+  ["Memory", '\u201CRemember my passport expires in March\u201D'],
+  ["Chrome pages", "Read, click and fill forms on the open page", true],
+  ["Excel, Word, PowerPoint", '\u201CAdd a total row\u201D, \u201Cmake this a bullet list\u201D', true],
+];
+function renderSkills() {
+  return `<div class="pane wide">${head("Skills", "What I can do today. Anything marked Next is on its way.")}
+    <div class="sk">${SKILLS.map(([n, say, soon]) => `<div class="skill${soon ? " soon" : ""}"><div style="flex:1;min-width:0"><div class="nm">${esc(n)}</div><div class="say">${esc(say)}</div></div>
+      ${soon ? '<span class="chip amber">Next</span>' : '<span class="chip">On</span>'}</div>`).join("")}</div>
+    <div class="note">${icon("shield", 18)}<span>Turning single skills off is not available yet. Anything risky already asks you first, see Safety and privacy.</span></div></div>`;
+}
+
+/* ---------- Safety ---------- */
+function renderSafety() {
+  const rules = [
+    ["Always asks first", "Moving or trashing files, quitting apps, creating reminders, forgetting memory"],
+    ["Never does", "Sends email (drafts only), pays, buys, posts, or empties a whole folder"],
+    ["Undo", 'Say \u201Cundo\u201D to put moved or trashed files back'],
+    ["Confirm window", "Cancels by itself if you do not answer in time"],
+    ["Network", "Local only. No account, no telemetry, no analytics. A cloud model is used only if you add a key, and then it is badged."],
+  ];
+  return `<div class="pane">${head("Safety and privacy", "These are fixed rules, not settings a web page or email can change.")}
+    <div class="card rules">${rules.map(([a, b]) => `<div class="rule"><span class="a">${esc(a)}</span><span>${esc(b)}</span></div>`).join("")}</div>
+    <div class="setrow"><div class="grow"><div class="tt" id="logt">Keep a log of what I heard</div><div class="ss">Off by default. Helps debug wrong commands. Stored on this Mac.</div></div>
+      ${switchBtn(!!logOn, "Keep a log of what I heard", "logtoggle")}</div>
+    <div class="err" id="logerr" role="alert"></div></div>`;
+}
+
+/* ---------- Hotkeys ---------- */
+function renderHotkeys() {
+  const hk = (st && st.hotkeys) || {};
+  const row = (t, d, k, fallback) => `<div class="setrow"><div class="grow"><div class="tt">${t}</div><div class="ss">${d}</div></div>${k ? keycaps(k) : `<span class="dim">${fallback}</span>`}</div>`;
+  return `<div class="pane">${head("Hotkeys")}
+    ${row("Do something", "Hold, speak a command, release.", hk.command, "Not set")}
+    ${row("Just type what I say", "Plain dictation from Handy. Never runs anything.", hk.dictation, "Handy default")}
+    <div class="note">${icon("keys", 18)}<span>Hotkeys are changed in Handy, so dictation and commands never fight over a key. Change them there and this page picks it up.</span></div>
+    <div><button class="btn" data-a="openhandy">Open Handy</button></div>
+    <div class="err" id="hkerr" role="alert"></div></div>`;
+}
+
+/* ---------- Status ---------- */
+function renderStatus() { return `<div class="pane wide">${head("Status", "Every link in the chain, and how to fix the ones that are broken.", '<button class="btn" data-a="recheck">Check again</button>')}<div class="card" id="checks"></div><div class="dim" id="dry" style="font-size:13px"></div></div>`; }
+function updateStatus() {
+  if (tab !== "status") return;
+  const box = $("#checks"); if (!box) return;
+  if (!st) { box.innerHTML = `<div class="chk"><span></span><span class="err">${esc(stErr || "Loading...")}</span></div>`; return; }
+  const ic = { ok: ["check", "s-ok", "OK"], warn: ["alert", "s-warn", "Warning"], fail: ["x", "s-fail", "Problem"] };
+  box.innerHTML = (st.checks || []).map((c) => { const [i, cls, word] = ic[c.status] || ic.warn;
+    return `<div class="chk"><span class="${cls}" role="img" aria-label="${word}">${icon(i, 20, 2.5)}</span><span class="nm">${esc(c.name)}</span>
+    <span>${esc(c.detail)}${c.fix ? `<div class="fix">${esc(c.fix)}</div>` : ""}</span></div>`; }).join("");
+  $("#dry").textContent = st.dry_run ? "Dry run: tools are fake and nothing on this Mac changes." : "";
+}
+
+/* ---------- shell ---------- */
+const VIEWS = { memory: renderMemory, brain: renderBrain, skills: renderSkills, safety: renderSafety, hotkeys: renderHotkeys, status: renderStatus };
+function show(id) {
+  tab = id; history.replaceState(null, "", "#" + id);
+  $("#main").innerHTML = VIEWS[id]();
+  renderNav(); updateMemory(); updateBrain(); updateStatus();
+  if (id === "memory") loadMemory();
+}
+
+$("#nav").addEventListener("click", (e) => { const b = e.target.closest("[data-tab]"); if (b) { show(b.dataset.tab); } });
+
+$("#main").addEventListener("submit", async (e) => {
+  if (e.target.id !== "addform") return;
+  e.preventDefault();
+  const body = { subject: $("#a-subject").value.trim() || "me", key: $("#a-key").value.trim(), value: $("#a-value").value.trim() };
+  if (!body.key || !body.value) { addErr = "Please fill in What and Value."; updateMemory(); return; }
+  try { await api("/api/memory/add", body); addErr = ""; $("#a-key").value = ""; $("#a-value").value = ""; $("#a-key").focus(); }
+  catch (err) { addErr = err.message; }
+  await loadMemory();
+});
+
+$("#main").addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-a]"); if (!b) return;
+  const a = b.dataset.a;
+  try {
+    if (a === "forget") { b.disabled = true; await api("/api/memory/forget", { id: b.dataset.id }); await loadMemory(); }
+    else if (a === "memtoggle") { const on = b.getAttribute("aria-checked") !== "true"; await api("/api/memory/enabled", { enabled: on }); await loadMemory(); }
+    else if (a === "use") { brainErr = ""; b.disabled = true; await api("/api/models/use", { tag: b.dataset.tag }); await loadState(); }
+    else if (a === "rm") { confirmRm = b.dataset.tag; updateBrain(); }
+    else if (a === "rmno") { confirmRm = ""; updateBrain(); }
+    else if (a === "rmyes") { const t = b.dataset.tag; confirmRm = ""; await api("/api/models/remove", { tag: t }); await loadState(); }
+    else if (a === "logtoggle") {
+      const on = b.getAttribute("aria-checked") !== "true";
+      await api("/api/config", { log_transcripts: on }); logOn = on; b.setAttribute("aria-checked", String(on)); $("#logerr").textContent = "";
+      try { localStorage.setItem("va_log_transcripts", on ? "1" : "0"); } catch (x) { /* private mode */ }
+    }
+    else if (a === "openhandy") { await api("/api/onboarding/open", { target: "handy" }); }
+    else if (a === "recheck") { b.disabled = true; await loadState(); b.disabled = false; }
+  } catch (err) {
+    if (a === "use" || a === "rmyes") { brainErr = err.message; updateBrain(); await loadState(); }
+    else if (a === "logtoggle") $("#logerr").textContent = err.message;
+    else if (a === "openhandy") $("#hkerr").textContent = err.message;
+    else if (a === "memtoggle" || a === "forget") { addErr = err.message; await loadMemory(); }
+    else toast(err.message);
+  }
+});
+
+async function loadState() {
+  try { st = await api("/api/state"); stErr = ""; } catch (e) { stErr = e.message; }
+  if (st && logOn === null) {
+    if (typeof st.log_transcripts === "boolean") logOn = st.log_transcripts;
+    else { try { logOn = localStorage.getItem("va_log_transcripts") === "1"; } catch (e) { logOn = false; } }
+  }
+  renderNav(); updateBrain(); updateStatus();
+  if (tab === "hotkeys") { const f = document.activeElement; if (!f || f.tagName !== "BUTTON") { $("#main").innerHTML = renderHotkeys(); } }
+  if (tab === "safety" && logOn !== null) { const sw = $('[data-a="logtoggle"]'); if (sw) sw.setAttribute("aria-checked", String(logOn)); }
+}
+
+show(tab);
+let stateTimer = 0;
+(function loop() {
+  loadState().finally(() => { stateTimer = setTimeout(loop, downloadsRunning() ? 1000 : 6000); });
+})();
+poll(() => (tab === "memory" ? loadMemory() : null), 5000);
+</script>
+</body>
+</html>

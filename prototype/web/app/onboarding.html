@@ -1,0 +1,332 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Welcome to Voice Agent</title>
+<link rel="stylesheet" href="app.css">
+<style>
+  body { overflow: hidden; background: var(--surface); }
+  .win { height: 100vh; display: flex; flex-direction: column; }
+  .bar-top { height: 44px; flex: none; display: flex; align-items: center; justify-content: center; position: relative; padding: 0 28px; }
+  .dots { display: flex; gap: 6px; align-items: center; }
+  .dots i { display: block; height: 6px; width: 6px; border-radius: 3px; background: var(--line2); transition: width .2s, background .2s; }
+  .dots i.on { background: var(--mint); } .dots i.cur { width: 28px; }
+  .steplabel { position: absolute; right: 28px; top: 14px; font-size: 13px; color: var(--dim); }
+  .stage { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .step { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 6px 56px 28px; gap: 16px; }
+  .step h2 { font-size: 30px; line-height: 1.15; margin-bottom: 8px; }
+  .step .lede { font-size: 15px; line-height: 1.5; color: var(--muted); }
+  .foot { margin-top: auto; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 4px; }
+  .foot .right { display: flex; align-items: center; gap: 12px; }
+  .welcome { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 0 90px 48px; gap: 22px; }
+  .welcome h1 { font-size: 40px; line-height: 1.15; }
+  .welcome p { font-size: 17px; line-height: 1.55; color: var(--muted); max-width: 540px; }
+  .badge { width: 132px; height: 132px; border-radius: 66px; background: var(--mint-bg); border: 1px solid var(--mint-line); display: flex; align-items: center; justify-content: center; gap: 6px; }
+  .badge i { display: block; width: 6px; border-radius: 3px; background: var(--mint); animation: va-wave 1.1s ease-in-out infinite; }
+  .badge i:nth-child(2) { animation-delay: .12s; } .badge i:nth-child(3) { animation-delay: .24s; }
+  .badge i:nth-child(4) { animation-delay: .36s; } .badge i:nth-child(5) { animation-delay: .48s; }
+  .rows { display: flex; flex-direction: column; gap: 8px; }
+  .prow { display: flex; align-items: center; gap: 14px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); }
+  .prow .iconbox { width: 40px; height: 40px; }
+  .prow .main { flex: 1; min-width: 0; }
+  .prow .nm { font-size: 15px; font-weight: 600; }
+  .prow .tag { font-size: 11px; font-weight: 600; color: var(--dim); margin-left: 6px; letter-spacing: .04em; }
+  .prow .why { font-size: 13px; color: var(--muted); margin-top: 2px; line-height: 1.4; }
+  .prow .why.err { color: var(--red); }
+  .state-ok { display: flex; align-items: center; gap: 6px; color: var(--mint); font-size: 14px; font-weight: 600; flex: none; }
+  .state-warn { color: var(--amber); font-size: 13px; font-weight: 600; flex: none; }
+  .grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .mcard { text-align: left; padding: 14px 16px; border-radius: 14px; border: 2px solid var(--line); background: var(--card); color: var(--text); font-family: var(--font); cursor: pointer; display: flex; flex-direction: column; gap: 6px; }
+  .mcard:hover { border-color: var(--line3); }
+  .mcard.sel { border-color: var(--mint); background: #18231F; }
+  .mcard .l1 { display: flex; align-items: center; gap: 8px; width: 100%; }
+  .mcard .chips { display: flex; gap: 6px; flex-wrap: wrap; }
+  .mcard .nm { font-size: 15px; font-weight: 600; }
+  .mcard .sz { margin-left: auto; white-space: nowrap; font-size: 13px; color: var(--muted); }
+  .mcard .bl { font-size: 13px; line-height: 1.4; color: var(--muted); }
+  .tryfield { display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 22px; border: 1px solid var(--line); border-radius: 16px; background: var(--card); }
+  .tryfield .say { font-size: 28px; font-weight: 600; letter-spacing: -.01em; }
+  .trow { display: flex; align-items: center; gap: 10px; font-size: 15px; color: var(--muted); flex-wrap: wrap; justify-content: center; }
+  .result { display: flex; align-items: center; gap: 12px; padding: 12px 18px; border-radius: 999px; background: var(--mint-bg); border: 1px solid var(--mint-line); font-size: 15px; max-width: 100%; }
+  .result.bad { background: var(--amber-bg); border-color: var(--amber-line); color: var(--amber); }
+  .listening { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--dim); }
+  .ex { padding: 13px 16px; border-radius: 12px; background: var(--card); border: 1px solid var(--line); font-size: 15px; }
+  .dlrow { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--muted); }
+  .dlrow .bar { flex: 1; }
+  .msgline { font-size: 13px; line-height: 1.45; }
+</style>
+</head>
+<body>
+<div class="win">
+  <div class="bar-top"><div class="dots" id="dots" aria-hidden="true"></div><div class="steplabel" id="steplabel"></div></div>
+  <main class="stage" id="stage"></main>
+</div>
+<script src="app.js"></script>
+<script>
+const STEPS = 6;                 /* 0 welcome, 1 checks, 2 permissions, 3 brain, 4 try it, 5 done */
+let step = 0, ob = null, loadErr = "";
+let perm = { results: {}, busy: false, err: "" };
+let handyMsg = "", handyBusy = false, openErr = "";
+let pick = "", brainErr = "", brainBusy = false, pulling = "";
+let tried = { found: "", sample: null, busy: false, err: "" }, baseIds = null;
+let finishErr = "", finishing = false;
+
+const NAME_ICON = { mic: "mic", access: "access", person: "person" };
+
+async function loadOb() {
+  try { ob = await api("/api/onboarding"); loadErr = ""; } catch (e) { loadErr = e.message; return false; }
+  return true;
+}
+
+function modelsShown() {
+  const all = (ob && ob.models) || [];
+  const known = all.filter((m) => m.tier !== "custom");
+  return (known.length ? known : all).slice(0, 4);
+}
+function modelByTag(t) { return ((ob && ob.models) || []).find((m) => m.ollama_tag === t); }
+function recommendedTag() {
+  const list = (ob && ob.models) || [];
+  const r = list.find((m) => m.ollama_tag === ob.recommended || m.id === ob.recommended) || list.find((m) => m.recommended);
+  return r ? r.ollama_tag : (list[0] && list[0].ollama_tag) || "";
+}
+function dlOf(tag) { return (ob && ob.downloads && ob.downloads[tag]) || null; }
+
+/* ---------- views ---------- */
+function frame(title, lede, body, footLeft, footRight) {
+  return `<section class="step">
+    <div><h2>${title}</h2>${lede ? `<p class="lede">${lede}</p>` : ""}</div>
+    ${loadErr ? `<div class="err" role="alert">${esc(loadErr)} <button class="btn btn-link" data-a="reload">Try again</button></div>` : ""}
+    ${body}
+    <div class="foot"><div>${footLeft}</div><div class="right">${footRight}</div></div></section>`;
+}
+const backBtn = `<button class="btn btn-text" data-a="back" data-k="back">Back</button>`;
+const nextBtn = (label, a) => `<button class="btn btn-primary" data-a="${a || "next"}" data-k="primary">${esc(label)}</button>`;
+const tick = (t) => `<span class="state-ok">${icon("check", 18, 2.5)}${esc(t)}</span>`;
+
+function vWelcome() {
+  return `<section class="welcome">
+    <div class="badge" aria-hidden="true"><i style="height:26px"></i><i style="height:44px"></i><i style="height:60px"></i><i style="height:44px"></i><i style="height:26px"></i></div>
+    <h1>Hi. Just talk to your Mac.</h1>
+    <p>Hold a key, say what you want done, let go. I open apps, find files, write emails and set reminders. Everything runs on this Mac, and I check with you before anything risky.</p>
+    ${nextBtn("Set up in about a minute")}
+    <div class="dim" style="font-size:13px">Free and open source. No account needed.</div></section>`;
+}
+
+function vChecks() {
+  const h = (ob && ob.handy) || {}, o = (ob && ob.ollama) || {};
+  let hAct = "", hWhy = "", hState = "";
+  if (!ob) hWhy = "Checking...";
+  else if (!h.installed) { hWhy = "Handy turns your voice into text. Install it, then come back."; hAct = `<button class="btn" data-a="open" data-t="handy-download">Download Handy</button>`; }
+  else if (h.connected) { hWhy = "Handy sends your spoken commands to me." + (h.running ? "" : " Open Handy so the hotkey works."); hState = tick("Connected"); }
+  else { hWhy = "Installed" + (h.version ? " (version " + esc(h.version) + ")" : "") + ". Connect it so your spoken commands reach me."; hAct = `<button class="btn" data-a="connect" ${handyBusy ? "disabled" : ""}>${handyBusy ? "Connecting..." : "Connect Handy"}</button>`; }
+  let oAct = "", oWhy = "", oState = "";
+  if (!ob) oWhy = "Checking...";
+  else if (!o.installed) { oWhy = "Ollama runs the language model on this Mac. Install it, then come back."; oAct = `<button class="btn" data-a="open" data-t="ollama-download">Download Ollama</button>`; }
+  else if (!o.running) { oWhy = "Installed, but not running. Open the Ollama app and I will notice."; oState = `<span class="state-warn">Not running</span>`; }
+  else { oWhy = "Runs the language model on this Mac, offline."; oState = tick("Running"); }
+  const allOk = ob && h.installed && h.connected && o.installed && o.running;
+  const row = (ic, tone, name, tag, why, state, act, err) => `<div class="prow"><span class="iconbox ${tone}">${icon(ic, 20)}</span>
+    <div class="main"><div class="nm">${name}<span class="tag">${tag}</span></div><div class="why${err ? " err" : ""}">${why}</div></div>${state}${act}</div>`;
+  const body = `<div class="rows">
+    ${row("mic", h.connected ? "mint" : "", "Handy", "SPEECH TO TEXT", hWhy, hState, hAct)}
+    ${row("brain", o.running ? "mint" : "", "Ollama", "LANGUAGE MODEL", oWhy, oState, oAct)}</div>
+    ${handyMsg ? `<div class="msgline ${handyMsg.startsWith("!") ? "err" : "muted"}" role="status">${esc(handyMsg.replace(/^!/, ""))}</div>` : ""}
+    ${openErr ? `<div class="msgline err" role="alert">${esc(openErr)}</div>` : ""}
+    <div class="note">${icon("shield", 18)}<span>You can finish setup without these and fix them later in Settings, under Status. Nothing is installed without you clicking a button.</span></div>`;
+  return frame("Two apps to check", "I work with Handy (it listens) and Ollama (it thinks). Both are free and run on this Mac.", body, backBtn, nextBtn(allOk ? "Continue" : "Continue anyway"));
+}
+
+function vPerms() {
+  const r = perm.results;
+  const mac = [
+    ["Contacts", "person", 'So "email Sarah" finds the right Sarah.', "contacts"],
+    ["Reminders", "clock", "So I can set reminders, after asking you.", "reminders"],
+    ["Finder", "file", "So I can find, move and trash files, after asking you.", "automation"],
+  ];
+  const handy = [
+    ["Microphone", "mic", "Handy needs it to hear you. If dictation already works, this is done.", "microphone"],
+    ["Accessibility", "access", "Lets the hotkey work in every app and paste text.", "accessibility"],
+  ];
+  const hRow = ([n, ic, why, t]) => `<div class="prow"><span class="iconbox">${icon(ic, 20)}</span>
+    <div class="main"><div class="nm">${n}<span class="tag">HANDY</span></div><div class="why">${why}</div></div>
+    <button class="btn" data-a="open" data-t="${t}">Open Settings</button></div>`;
+  const mRow = ([n, ic, why, t]) => {
+    const x = r[n.toLowerCase()];
+    let state = "", act = `<button class="btn" data-a="perm" ${perm.busy ? "disabled" : ""}>${perm.busy ? "Asking..." : "Allow"}</button>`, w = why, bad = false;
+    if (x && x.ok) { state = tick("Allowed"); act = ""; }
+    else if (x) { w = esc(x.detail || "macOS said no.") + " You can allow it in System Settings."; bad = true; act = `<button class="btn" data-a="open" data-t="${t}">Open Settings</button>`; }
+    return `<div class="prow"><span class="iconbox ${x && x.ok ? "mint" : ""}">${icon(ic, 20)}</span>
+    <div class="main"><div class="nm">${n}<span class="tag">macOS ASKS</span></div><div class="why${bad ? " err" : ""}">${bad ? w : esc(w)}</div></div>${state}${act}</div>`;
+  };
+  const body = `<div class="rows">${handy.map(hRow).join("")}${mac.map(mRow).join("")}</div>
+    ${perm.err ? `<div class="msgline err" role="alert">${esc(perm.err)}</div>` : ""}
+    ${openErr ? `<div class="msgline err" role="alert">${esc(openErr)}</div>` : ""}`;
+  return frame("A few permissions", "macOS asks you for each one. I only use them when you ask me to, and I check with you before changing anything.", body, backBtn,
+    `<button class="btn btn-text" data-a="next">Skip for now</button>${nextBtn("Continue")}`);
+}
+
+function vBrain() {
+  const ms = modelsShown(), cur = modelByTag(pick);
+  const card = (m) => {
+    const on = m.ollama_tag === pick;
+    const chips = (m.ollama_tag === recommendedTag() ? '<span class="chip mint">Best for this Mac</span>' : "")
+      + (m.installed ? '<span class="chip">Installed</span>' : "")
+      + (m.fits === false ? `<span class="chip amber">Needs ${esc(m.min_ram_gb)} GB</span>` : "");
+    return `<button class="mcard${on ? " sel" : ""}" data-a="pick" data-tag="${esc(m.ollama_tag)}" aria-pressed="${on}">
+      <div class="l1"><span class="nm">${esc(m.display_name)}</span><span class="sz">${esc(bytesLabel(m.size_gb))}</span></div>
+      ${chips ? `<div class="chips">${chips}</div>` : ""}<span class="bl">${esc(m.blurb || "")}</span></button>`;
+  };
+  let cta = "Continue";
+  if (cur) cta = cur.active || cur.installed ? (cur.active ? "Continue with " + cur.display_name : "Use " + cur.display_name + " and continue") : "Download " + bytesLabel(cur.size_gb) + " and continue";
+  const body = `<div class="grid2">${ms.map(card).join("")}</div>
+    ${brainErr ? `<div class="msgline err" role="alert">${esc(brainErr)}</div>` : ""}
+    <div class="note">${icon("cloud", 18)}<span>Want a bigger cloud model? You can add your own OpenRouter key later in Settings. It is off by default, and you always see a cloud badge when it is used.</span></div>
+    <div class="dim" style="font-size:13px">Speech to text: Parakeet V3 in Handy, already on this Mac.</div>`;
+  return frame("Pick a brain. I picked one for you.", ob ? `Your Mac has ${esc(ob.ram_gb)} GB of memory. Every option runs here, offline. Switch any time in Settings.` : "", body, backBtn,
+    `<button class="btn btn-text" data-a="next">Skip, keep ${esc(((ob && ob.brain && ob.brain.model) || "the current model"))}</button>
+     <button class="btn btn-primary" data-a="usebrain" data-k="primary" ${brainBusy || !cur ? "disabled" : ""}>${brainBusy ? "Starting..." : esc(cta)}</button>`);
+}
+
+function vTry() {
+  const h = (ob && ob.handy) || {};
+  const dl = pulling ? dlOf(pulling) : null, m = pulling ? modelByTag(pulling) : null;
+  let dlRow = "";
+  if (pulling && dl) {
+    const nm = m ? m.display_name : pulling, pct = Math.round((dl.fraction || 0) * 100);
+    if (dl.running) dlRow = `<div class="dlrow"><div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}" aria-label="Downloading ${esc(nm)}"><i style="width:${pct}%"></i></div><span>Downloading ${esc(nm)}, ${pct}%</span></div>`;
+    else if (dl.error) dlRow = `<div class="msgline err" role="alert">Download of ${esc(nm)} failed: ${esc(dl.error)} <button class="btn btn-link" data-a="retrydl">Try again</button></div>`;
+    else dlRow = `<div class="dlrow">${icon("check", 16, 2.5)}<span>${esc(nm)} is ready.</span></div>`;
+  }
+  const lede = pulling && dl && dl.running ? `Simple commands already work while ${esc(m ? m.display_name : pulling)} downloads in the background.` : "Hold the hotkey, say a command, let go.";
+  let result = "";
+  if (tried.found) result = `<div class="result" role="status">${icon("check", 18, 2.5)}<span class="ellipsis">${esc(tried.found)}</span><span class="dim" style="font-size:13px;white-space:nowrap">It worked</span></div>`;
+  else if (tried.sample) result = `<div class="result${tried.sample.bad ? " bad" : ""}" role="status">${icon(tried.sample.bad ? "alert" : "check", 18, 2.5)}<span class="ellipsis">${esc(tried.sample.text)}</span>${tried.sample.meta ? `<span class="dim" style="font-size:13px;white-space:nowrap">${esc(tried.sample.meta)}</span>` : ""}</div>`;
+  const hotkey = h.command_hotkey ? keycaps(h.command_hotkey, "lg") : '<span class="dim">your command hotkey</span>';
+  const body = `${dlRow}
+    <div class="tryfield">
+      <div class="trow">Hold ${hotkey} and say</div>
+      <div class="say">\u201COpen Calculator\u201D</div>
+      ${result || (tried.busy ? `<div class="listening">${icon("spinner", 16, 2.5, 'class="spin"')}Running the sample...</div>` : `<div class="listening"><span class="wave" aria-hidden="true" style="height:14px"><i style="height:7px"></i><i style="height:13px"></i><i style="height:10px"></i><i style="height:13px"></i><i style="height:7px"></i></span>Listening for your first command...</div>`)}
+      ${tried.found ? "" : `<button class="btn" data-a="sample" ${tried.busy ? "disabled" : ""}>No mic? Play a sample</button>`}
+      ${tried.err ? `<div class="msgline err" role="alert">${esc(tried.err)}</div>` : ""}
+    </div>
+    <div class="muted" style="font-size:14px;line-height:1.5">Plain dictation still works the way it did: hold ${h.dictation_hotkey ? "<b style=\"color:var(--text)\">" + esc(keyText(h.dictation_hotkey)) + "</b>" : "your dictation hotkey"} and your words are typed where the cursor is. Nothing gets run.</div>`;
+  return frame("Try it once", lede, body, backBtn, nextBtn(tried.found || tried.sample ? "Continue" : "Skip for now"));
+}
+
+function vDone() {
+  const ex = ["Find my tax PDF from last year", "Email Sarah that I'm running late", "Remind me to call Mom at 6", "Move the old screenshots to Trash"];
+  const body = `<div class="grid2">${ex.map((x) => `<div class="ex">\u201C${esc(x)}\u201D</div>`).join("")}</div>
+    <div class="note mint" style="padding:16px 18px;gap:14px"><span style="color:var(--mint);margin-top:1px">${icon("bulb", 22)}</span>
+      <div style="font-size:14px;line-height:1.55">I remember what you tell me to. Say <b style="color:var(--text)">\u201CRemember Sarah's email is sarah@studio.co\u201D</b> once and I'll use it from then on. It's kept on this Mac only, and you can see or forget any of it in Settings.</div></div>
+    ${finishErr ? `<div class="msgline err" role="alert">${esc(finishErr)}</div>` : ""}`;
+  return frame("You're set. A few things to say:", "I live in the menu bar. Click the little waveform any time.", body,
+    `<button class="btn btn-text" data-a="restart">Start over</button>`,
+    `<button class="btn btn-primary" data-a="finish" data-k="primary" ${finishing ? "disabled" : ""}>${finishing ? "Finishing..." : "Finish"}</button>`);
+}
+
+/* ---------- render ---------- */
+function render() {
+  const key = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.k : "";
+  $("#dots").innerHTML = step === 0 ? "" : Array.from({ length: STEPS - 1 }, (_, i) => `<i class="${i + 1 <= step ? "on" : ""}${i + 1 === step ? " cur" : ""}"></i>`).join("");
+  $("#steplabel").textContent = step === 0 ? "" : `Step ${step} of ${STEPS - 1}`;
+  $("#stage").innerHTML = [vWelcome, vChecks, vPerms, vBrain, vTry, vDone][step]();
+  const target = key && $(`[data-k="${key}"]`) || (key === "" ? null : null);
+  if (target) target.focus();
+}
+function go(n) {
+  step = Math.max(0, Math.min(STEPS - 1, n)); openErr = "";
+  if (step === 4) { baseIds = null; tried = { found: "", sample: null, busy: false, err: "" }; snapshotActivity(); }
+  render();
+  const p = $('[data-k="primary"]'); if (p) p.focus();
+}
+
+/* ---------- actions ---------- */
+async function snapshotActivity() {
+  try { const a = await api("/api/activity"); baseIds = new Set((a.items || []).map((i) => i.id)); } catch (e) { baseIds = new Set(); }
+}
+
+const actions = {
+  next: () => go(step + 1),
+  back: () => go(step - 1),
+  reload: async () => { await loadOb(); render(); },
+  restart: () => { perm = { results: {}, busy: false, err: "" }; handyMsg = ""; go(0); },
+  async open(el) {
+    openErr = "";
+    try { await api("/api/onboarding/open", { target: el.dataset.t }); } catch (e) { openErr = e.message; }
+    render();
+  },
+  async connect() {
+    handyBusy = true; handyMsg = ""; render();
+    try { const r = await api("/api/onboarding/connect-handy", {}); handyMsg = r.message || "Connected."; }
+    catch (e) { handyMsg = "!" + e.message; }
+    handyBusy = false; await loadOb(); render();
+  },
+  async perm() {
+    perm.busy = true; perm.err = ""; render();
+    try {
+      const r = await api("/api/onboarding/permissions", {});
+      (r.results || []).forEach((x) => { perm.results[String(x.name || "").toLowerCase()] = x; });
+    } catch (e) { perm.err = e.message; }
+    perm.busy = false; render();
+  },
+  pick(el) { pick = el.dataset.tag; brainErr = ""; render(); const c = $(`[data-tag="${CSS.escape(pick)}"]`); if (c) c.focus(); },
+  async usebrain() {
+    const m = modelByTag(pick); if (!m) return;
+    if (m.active) return go(step + 1);
+    brainBusy = true; brainErr = ""; render();
+    try {
+      await api("/api/models/use", { tag: m.ollama_tag });
+      if (!m.installed) pulling = m.ollama_tag; else pulling = "";
+      brainBusy = false; await loadOb(); go(step + 1);
+    } catch (e) { brainBusy = false; brainErr = e.message + " You can skip this and pick a model later in Settings."; render(); }
+  },
+  async retrydl() {
+    try { await api("/api/models/use", { tag: pulling }); await loadOb(); } catch (e) { tried.err = e.message; }
+    render();
+  },
+  async sample() {
+    tried.busy = true; tried.err = ""; render();
+    try {
+      const r = await api("/api/try", { utterance: "open calculator" });
+      tried.sample = { text: r.message || "Done", meta: "Dry run" + (r.latency_ms != null ? ", " + Math.round(r.latency_ms) + " ms" : "") + ", nothing was opened", bad: false };
+    } catch (e) { tried.err = e.message + " You can skip this step."; }
+    tried.busy = false; render();
+  },
+  async finish() {
+    finishing = true; finishErr = ""; render();
+    try {
+      await api("/api/onboarding/done", {});
+      await tauri("close_window", { name: "onboarding" });
+      finishing = false; render();
+    } catch (e) { finishing = false; finishErr = e.message + " Please try Finish again."; render(); }
+  },
+};
+
+document.addEventListener("click", (e) => {
+  const el = e.target.closest("[data-a]"); if (!el || el.disabled) return;
+  const f = actions[el.dataset.a]; if (f) f(el);
+});
+
+/* ---------- polling ---------- */
+function stable(o) { return JSON.stringify(o); }
+let lastSig = "";
+poll(async () => {
+  const ok = await loadOb();
+  if (!ok) { if (!lastSig.startsWith("ERR")) { lastSig = "ERR" + loadErr; render(); } return; }
+  if (!pick) { pick = (ob.brain && !ob.brain.cloud && modelByTag(ob.brain.model) && modelByTag(ob.brain.model).installed && recommendedTag() === ob.brain.model) ? ob.brain.model : recommendedTag(); }
+  if (step === 0 && !window.__started) { window.__started = true; const m = /step=(\d)/.exec(location.hash); if (m) step = +m[1]; else if (ob.done) step = 5; }
+  if (step === 4 && baseIds) {
+    try {
+      const a = await api("/api/activity"), fresh = (a.items || []).find((i) => !baseIds.has(i.id));
+      if (fresh && !tried.found) { tried.found = fresh.title || "Done"; }
+    } catch (e) { /* keep waiting */ }
+  }
+  const sig = stable([step, ob, tried.found]);
+  if (sig !== lastSig) { lastSig = sig; if (!(document.activeElement && document.activeElement.matches("input,textarea"))) render(); }
+}, 1500);
+render();
+</script>
+</body>
+</html>

@@ -1,0 +1,229 @@
+"""The Mac app's contract with the server: live state, prompts, activity, pause."""
+import json
+import threading
+import time
+import urllib.error
+import urllib.request
+from http.server import ThreadingHTTPServer
+
+import pytest
+
+from prototype.agent import Agent
+from prototype.agent_types import ToolCall
+from prototype.fakes import FakeHands
+from prototype.live import LiveState, WebAsker, WebConfirmer, confirm_prompt
+from prototype.llm import LlmReply, ScriptedBackend
+from prototype.server import AgentService, make_handler
+from prototype.tools import AutoApproveConfirmer, FirstOptionAsker, ToolRunner
+
+CFG = {"llm": {"model": "test", "base_url": "http://127.0.0.1:1/v1"}, "max_steps": 6, "user_name": "",
+       "server": {"host": "127.0.0.1", "port": 0}, "dry_run": True}
+
+
+class Recorder:
+    """Fallback confirmer/asker that records being used."""
+
+    allows_real_hands = True
+
+    def __init__(self):
+        self.used = 0
+
+    def confirm(self, call, summary):
+        self.used += 1
+        return None
+
+    def choose(self, prompt, options):
+        self.used += 1
+        return None
+
+
+def answer_when_asked(live, body_fn, delay=0.05):
+    def run():
+        for _ in range(200):
+            snap = live.snapshot()
+            if snap["prompt"]:
+                time.sleep(delay)
+                live.answer(body_fn(snap["prompt"]))
+                return
+            time.sleep(0.01)
+    t = threading.Thread(target=run, daemon=True)
+    t.start()
+    return t
+
+
+TRASH = ToolCall("trash_files", {"paths": ["~/Downloads/a.dmg", "~/Downloads/b.dmg"]})
+
+
+def test_confirm_prompt_shape():
+    p = confirm_prompt(TRASH, "Move 2 files to the Trash")
+    assert p["title"] == "Move 2 files to Trash?"
+    assert p["default"] == "cancel" and p["confirm_label"] == "Move to Trash"
+    assert p["items"] == TRASH.args["paths"]
+    assert p["fields"][0]["name"] == "paths" and p["fields"][0]["multiline"]
+    assert confirm_prompt(ToolCall("quit_app", {"name": "Zoom"}), "")["default"] == "confirm"
+
+
+def test_web_confirmer_uses_app_answer_with_edits():
+    live, fb = LiveState(), Recorder()
+    live.snapshot()  # an app window polled: the app is present
+    c = WebConfirmer(live, fb, timeout_s=5)
+    answer_when_asked(live, lambda p: {"id": p["id"], "answer": "confirm", "fields": {"paths": ["~/Downloads/a.dmg", " "]}})
+    out = c.confirm(TRASH, "summary")
+    assert out == {"paths": ["~/Downloads/a.dmg"]}
+    assert fb.used == 0
+    assert live.snapshot()["prompt"] is None
+
+
+def test_web_confirmer_ignores_edits_to_fields_that_are_not_editable():
+    live = LiveState()
+    live.snapshot()
+    c = WebConfirmer(live, Recorder(), timeout_s=5)
+    answer_when_asked(live, lambda p: {"id": p["id"], "answer": "confirm", "fields": {"secret": "x", "paths": "~/x\n~/y"}})
+    out = c.confirm(TRASH, "summary")
+    assert out == {"paths": ["~/x", "~/y"]}
+
+
+def test_web_confirmer_cancel_and_wrong_id():
+    live = LiveState()
+    live.snapshot()
+    c = WebConfirmer(live, Recorder(), timeout_s=5)
+    assert live.answer({"id": "p_nope", "answer": "confirm"}) is False
+    answer_when_asked(live, lambda p: {"id": p["id"], "answer": "cancel"})
+    assert c.confirm(TRASH, "summary") is None
+
+
+def test_web_confirmer_times_out_as_cancel():
+    live = LiveState()
+    live.snapshot()
+    c = WebConfirmer(live, Recorder(), timeout_s=0.3)
+    t0 = time.time()
+    assert c.confirm(TRASH, "summary") is None
+    assert time.time() - t0 < 3
+
+
+def test_falls_back_to_dialog_without_app():
+    live, fb = LiveState(), Recorder()
+    assert WebConfirmer(live, fb, timeout_s=5).confirm(TRASH, "s") is None
+    assert WebAsker(live, fb, timeout_s=5).choose("Which Alex?", ["Alex Kim", "Alex Rivera"]) is None
+    assert fb.used == 2
+
+
+def test_web_asker_choice_must_be_an_option():
+    live = LiveState()
+    live.snapshot()
+    a = WebAsker(live, Recorder(), timeout_s=5)
+    answer_when_asked(live, lambda p: {"id": p["id"], "choice": "Alex Rivera"})
+    assert a.choose("Which Alex?", ["Alex Kim", "Alex Rivera"]) == "Alex Rivera"
+    answer_when_asked(live, lambda p: {"id": p["id"], "choice": "Mallory"})
+    assert a.choose("Which Alex?", ["Alex Kim", "Alex Rivera"]) is None
+
+
+def test_result_phase_falls_back_to_idle(monkeypatch):
+    import prototype.live as live_mod
+
+    monkeypatch.setattr(live_mod, "RESULT_HOLD_S", 0.05)
+    live = LiveState()
+    live.started("open calculator")
+    assert live.snapshot()["phase"] == "working"
+    from prototype.agent_types import AgentRunResult
+
+    live.finished(AgentRunResult(utterance="open calculator", source="fast_intent", message="Opened Calculator."), False)
+    assert live.snapshot()["phase"] == "done"
+    time.sleep(0.1)
+    assert live.snapshot()["phase"] == "idle"
+
+
+# ---------------------------------------------------------------- over HTTP
+
+@pytest.fixture
+def server():
+    asker = FirstOptionAsker()
+    # The model's one scripted reply: trash two installers (used by the activity test).
+    llm = ScriptedBackend([LlmReply(calls=[ToolCall("trash_files", {"paths": ["~/Downloads/Zoom.pkg", "~/Downloads/Slack-4.41.dmg"]})])])
+    agent = Agent(CFG, ToolRunner(FakeHands(asker), AutoApproveConfirmer(), asker, dry_run=True), llm)
+    service = AgentService(dict(CFG), agent, notify=False)
+    httpd = ThreadingHTTPServer(("127.0.0.1", 0), None)
+    port = httpd.server_address[1]
+    httpd.RequestHandlerClass = make_handler(service, port)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    yield port, service
+    httpd.shutdown()
+
+
+def call(port, path, body=None, headers=None):
+    data = None if body is None else json.dumps(body).encode()
+    req = urllib.request.Request(f"http://127.0.0.1:{port}{path}", data=data, method="GET" if body is None else "POST")
+    if body is not None:
+        req.add_header("Content-Type", "application/json")
+    for k, v in (headers or {}).items():
+        req.add_header(k, v)
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    try:
+        with opener.open(req, timeout=10) as r:
+            raw = r.read()
+            return r.status, (json.loads(raw) if r.headers.get_content_type() == "application/json" else raw)
+    except urllib.error.HTTPError as e:
+        return e.code, json.loads(e.read() or b"{}")
+
+
+def test_activity_and_ui_after_commands(server):
+    port, _ = server
+    assert call(port, "/run", {"utterance": "open calculator"})[0] == 200
+    assert call(port, "/run", {"utterance": "trash the dmg files in downloads"})[0] == 200
+    code, act = call(port, "/api/activity")
+    assert code == 200 and len(act["items"]) == 2
+    newest, older = act["items"]
+    assert newest["kind"] == "files" and newest["undo"] is True
+    assert older["kind"] == "app" and older["undo"] is False
+    ui = call(port, "/api/ui")[1]
+    assert ui["phase"] == "done" and ui["cloud"] == "" and ui["prompt"] is None
+    code, out = call(port, "/api/undo", {})
+    assert code == 200 and out["ok"]
+    assert all(not i["undo"] for i in call(port, "/api/activity")[1]["items"])
+
+
+def test_remember_activity_carries_memory_id(server):
+    port, _ = server
+    call(port, "/run", {"utterance": "remember that my phone is 415 555 0100"})
+    item = call(port, "/api/activity")[1]["items"][0]
+    assert item["kind"] == "memory" and item["memory_id"]
+
+
+def test_pause_ignores_handy_commands(server):
+    port, service = server
+    assert call(port, "/api/pause", {"paused": True})[1]["paused"] is True
+    assert call(port, "/v1/chat/completions", {"messages": [{"role": "user", "content": "open safari"}]})[0] == 200
+    time.sleep(0.3)
+    assert call(port, "/api/activity")[1]["items"] == []
+    assert call(port, "/api/pause", {"paused": "yes"})[0] == 400
+
+
+def test_config_validation(server, monkeypatch):
+    port, service = server
+    import prototype.config as config_mod
+
+    saved = []
+    monkeypatch.setattr(config_mod, "save", lambda cfg: saved.append(dict(cfg)))
+    assert call(port, "/api/config", {"confirm_timeout_s": 5000})[0] == 400
+    assert call(port, "/api/config", {"log_transcripts": "true"})[0] == 400
+    assert call(port, "/api/config", {"user_name": "x"})[0] == 400
+    assert call(port, "/api/config", {"log_transcripts": True})[0] == 200
+    assert service.cfg["log_transcripts"] is True and saved
+
+
+def test_onboarding_open_rejects_unknown_target(server):
+    port, _ = server
+    assert call(port, "/api/onboarding/open", {"target": "file:///etc/passwd"})[0] == 400
+
+
+@pytest.mark.parametrize("path", ["/app/../server.py", "/app/x.py", "/app/.hidden.html", "/app/a/b.html",
+                                  "/app/%2e%2e%2fserver.py"])
+def test_static_pages_cannot_escape(server, path):
+    port, _ = server
+    assert call(port, path)[0] == 404
+
+
+def test_other_origins_cannot_answer_prompts(server):
+    port, _ = server
+    code, _ = call(port, "/api/ui/answer", {"id": "x", "answer": "confirm"}, headers={"Origin": "https://evil.example"})
+    assert code == 403

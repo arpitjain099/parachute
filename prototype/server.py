@@ -14,6 +14,8 @@ from __future__ import annotations
 import json
 import queue
 import re
+import shutil
+import subprocess
 import threading
 import time
 import traceback
@@ -26,6 +28,7 @@ from . import config as config_mod
 from . import osa
 from .agent_types import AgentRunResult
 from .config import HANDY_MARKER, LOG_DIR
+from .live import LiveState
 
 MODEL_ID = "voice-agent"
 
@@ -62,17 +65,34 @@ def completion(content: str, model: str = MODEL_ID) -> Dict[str, Any]:
     }
 
 
+APP_DIR_WEB = Path(__file__).parent / "web" / "app"
+STATIC_TYPES = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8",
+                ".js": "text/javascript; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png"}
+SETTINGS_PANES = {
+    "accessibility": "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility",
+    "microphone": "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone",
+    "automation": "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation",
+    "contacts": "x-apple.systempreferences:com.apple.preference.security?Privacy_Contacts",
+    "reminders": "x-apple.systempreferences:com.apple.preference.security?Privacy_Reminders",
+    "handy-download": "https://handy.computer",
+    "ollama-download": "https://ollama.com/download",
+}
+
+
 class Job:
-    def __init__(self, utterance: str, wait: bool):
+    def __init__(self, utterance: str, wait: bool, fn: Any = None):
         self.utterance = utterance
+        self.fn = fn  # a callable runs on the worker instead of the agent (undo from the app)
         self.done = threading.Event() if wait else None
         self.result: Optional[AgentRunResult] = None
+        self.value: Any = None
 
 
 class AgentService:
-    def __init__(self, cfg: Dict[str, Any], agent: Any, notify: bool = True):
+    def __init__(self, cfg: Dict[str, Any], agent: Any, notify: bool = True, live: Optional[LiveState] = None):
         self.cfg = cfg
         self.agent = agent
+        self.live = live or LiveState()
         self.notify_enabled = notify
         self.jobs: "queue.Queue[Job]" = queue.Queue(maxsize=3)
         self.busy = False
@@ -91,6 +111,8 @@ class AgentService:
         threading.Thread(target=ollama_keep_alive, args=(self.cfg, keep), name="warm", daemon=True).start()
 
     def submit(self, utterance: str, wait: bool = False) -> Optional[Job]:
+        if self.live.paused and not wait:
+            return None  # paused from the menu bar: ignore commands, dictation is unaffected
         key = utterance.strip().lower()
         now = time.time()
         if not wait and key and now - self._recent.get(key, 0) < 2.0:
@@ -108,16 +130,34 @@ class AgentService:
         return job
 
     def notify(self, message: str, problem: bool = False) -> None:
-        if not self.notify_enabled:
-            return
+        if not self.notify_enabled or self.live.app_present():
+            return  # the app's pill shows results itself
         title = "Voice Agent" + (": problem" if problem else "")
         subtitle = f"Cloud: {self.dest}" if self.dest else ""
         osa.notify(message, title, subtitle)
 
+    def run_on_worker(self, fn: Any, timeout: float = 120) -> Any:
+        """Run fn on the agent worker, after any queued commands, and wait for it."""
+        job = Job("", True, fn)
+        self.jobs.put(job, timeout=5)
+        if not job.done.wait(timeout):
+            raise TimeoutError("timed out")
+        if isinstance(job.value, Exception):
+            raise job.value
+        return job.value
+
     def _loop(self) -> None:
         while True:
             job = self.jobs.get()
+            if job.fn is not None:
+                try:
+                    job.value = job.fn()
+                except Exception as e:
+                    job.value = e
+                job.done.set()
+                continue
             self.busy = True
+            self.live.started(job.utterance, self.dest)
             try:
                 res = self.agent.handle(job.utterance)
             except Exception as e:  # keep serving after a bug
@@ -130,6 +170,7 @@ class AgentService:
             if res.llm_calls:
                 self._warm()
             problem = bool(res.error) or any((not r.ok) and r.blocked_reason != "declined by user" for r in res.results)
+            self.live.finished(res, problem)
             if job.done is None:
                 self.notify(res.message, problem=problem)
             else:
@@ -160,6 +201,128 @@ class SettingsAPI:
         self.service = service
         self.downloads = Downloads()
         self._tester = None
+        service.live.memory_lookup = self._memory_id
+
+    def _memory_id(self, subject: str, key: str) -> Optional[str]:
+        from .memory import norm_key, norm_subject
+
+        k = norm_key(key)
+        for e in self.memory().list(subject=norm_subject(subject)):
+            if e.get("key") == k:
+                return e.get("id")
+        return None
+
+    # ------------------------------------------------------------ app: onboarding
+
+    def onboarding(self) -> Dict[str, Any]:
+        from . import catalog, doctor, handy
+
+        cfg = self.service.cfg
+        port = int(cfg["server"]["port"])
+        h_installed = handy.installed()
+        connected = False
+        if h_installed:
+            try:
+                connected = handy.settings_status(port)[0] and handy.hook_status() == "installed"
+            except Exception:
+                connected = False
+        try:
+            models = catalog.listing(cfg)
+            ollama_running = True
+        except Exception:
+            models, ollama_running = [], False
+        ollama_installed = bool(shutil.which("ollama")) or Path("/Applications/Ollama.app").exists() or ollama_running
+        ram = doctor.ram_gb()
+        try:
+            rec = catalog.recommended(ram).get("ollama_tag") or ""
+        except Exception:
+            rec = ""
+        return {
+            "done": bool(cfg.get("onboarded")), "ram_gb": ram, "recommended": rec,
+            "handy": {"installed": h_installed, "running": h_installed and handy.running(),
+                      "version": handy.version() if h_installed else "", "connected": connected,
+                      "command_hotkey": handy.command_hotkey() if h_installed else "",
+                      "dictation_hotkey": handy.dictation_hotkey() if h_installed else ""},
+            "ollama": {"installed": ollama_installed, "running": ollama_running},
+            "brain": {"model": cfg["llm"]["model"], "cloud": self.service.dest or ""},
+            "models": models, "downloads": self.downloads.state,
+        }
+
+    def onboarding_post(self, path: str, body: Dict[str, Any]):
+        from . import doctor, handy
+
+        cfg = self.service.cfg
+        if path == "/api/onboarding/done":
+            cfg["onboarded"] = True
+            config_mod.save(cfg)
+            return 200, {"ok": True}
+        if path == "/api/onboarding/open":
+            target = str(body.get("target") or "")
+            if target == "handy":
+                handy.launch_handy()
+                return 200, {"ok": True}
+            url = SETTINGS_PANES.get(target)
+            if not url:
+                return 400, {"error": "unknown target"}
+            subprocess.run(["/usr/bin/open", url], capture_output=True, timeout=15)
+            return 200, {"ok": True}
+        if path == "/api/onboarding/permissions":
+            results = [{"name": n, "ok": st == "allowed", "detail": "" if st == "allowed" else st}
+                       for n, st in doctor.warm_up_permissions()]
+            return 200, {"ok": all(r["ok"] for r in results), "results": results}
+        if path == "/api/onboarding/connect-handy":
+            if not handy.installed():
+                return 409, {"error": "Handy isn't installed yet. Get it from handy.computer, open it once, then try again."}
+            try:
+                handy.install_hook()
+                was_running = handy.running()
+                if was_running and not handy.quit_handy():
+                    return 409, {"error": "Handy didn't quit. Quit it from its menu bar icon and try again."}
+                handy.configure(int(cfg["server"]["port"]))
+                handy.launch_handy()
+            except Exception as e:
+                return 500, {"error": str(e)}
+            return 200, {"ok": True, "message": "Connected. Handy restarted."}
+        return 404, {"error": "not found"}
+
+    # ------------------------------------------------------------ app: live
+
+    def app_post(self, path: str, body: Dict[str, Any]):
+        live = self.service.live
+        if path == "/api/ui/answer":
+            return (200, {"ok": True}) if live.answer(body) else (409, {"error": "that prompt is gone"})
+        if path == "/api/pause":
+            if not isinstance(body.get("paused"), bool):
+                return 400, {"error": "paused must be true or false"}
+            live.set_paused(body["paused"])
+            return 200, {"ok": True, "paused": body["paused"]}
+        if path == "/api/undo":
+            hands = self.service.agent.runner.hands
+            try:
+                msg = self.service.run_on_worker(hands.undo_last)
+            except Exception as e:
+                return 409, {"error": str(e) or "Nothing to undo."}
+            live.mark_undone()
+            return 200, {"ok": True, "message": str(msg)}
+        if path == "/api/config":
+            cfg = self.service.cfg
+            changed = False
+            if "log_transcripts" in body:
+                if not isinstance(body["log_transcripts"], bool):
+                    return 400, {"error": "log_transcripts must be true or false"}
+                cfg["log_transcripts"] = body["log_transcripts"]
+                changed = True
+            if "confirm_timeout_s" in body:
+                v = body["confirm_timeout_s"]
+                if not isinstance(v, int) or isinstance(v, bool) or not 15 <= v <= 300:
+                    return 400, {"error": "confirm_timeout_s must be 15 to 300"}
+                cfg["confirm_timeout_s"] = v
+                changed = True
+            if not changed:
+                return 400, {"error": "nothing to change"}
+            config_mod.save(cfg)
+            return 200, {"ok": True}
+        return 404, {"error": "not found"}
 
     def state(self) -> Dict[str, Any]:
         from . import catalog, doctor, handy
@@ -176,6 +339,9 @@ class SettingsAPI:
             "brain": {"model": cfg["llm"]["model"], "base_url": cfg["llm"]["base_url"], "cloud": self.service.dest},
             "hotkeys": {"command": handy.command_hotkey(), "dictation": handy.dictation_hotkey()},
             "checks": checks, "dry_run": bool(cfg.get("dry_run")),
+            "log_transcripts": bool(cfg.get("log_transcripts")),
+            "confirm_timeout_s": int(cfg.get("confirm_timeout_s", 90)),
+            "paused": self.service.live.paused,
         }
 
     def _switch(self, tag: str) -> None:
@@ -239,6 +405,10 @@ class SettingsAPI:
 
         if path.startswith("/api/memory/"):
             return self.memory_post(path, body)
+        if path.startswith("/api/onboarding/"):
+            return self.onboarding_post(path, body)
+        if path in ("/api/ui/answer", "/api/pause", "/api/undo", "/api/config"):
+            return self.app_post(path, body)
 
         tag = str(body.get("tag") or "").strip()
         if path == "/api/models/use":
@@ -312,6 +482,26 @@ def make_handler(service: AgentService, port: int):
                 self._send(400, {"error": "invalid JSON"})
                 return None
 
+        def _static(self, name: str) -> None:
+            # Flat directory, fixed extensions: no traversal possible.
+            if not re.fullmatch(r"[a-z0-9_-]+\.(html|css|js|svg|png)", name):
+                self._send(404, {"error": "not found"})
+                return
+            f = APP_DIR_WEB / name
+            if not f.is_file():
+                self._send(404, {"error": "not found"})
+                return
+            data = f.read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", STATIC_TYPES[f.suffix])
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Security-Policy",
+                             "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; "
+                             "script-src 'self' 'unsafe-inline'; connect-src 'self' ipc: http://ipc.localhost")
+            self.end_headers()
+            self.wfile.write(data)
+
         def do_GET(self) -> None:
             if not self._allowed(require_json=False):
                 return
@@ -325,6 +515,14 @@ def make_handler(service: AgentService, port: int):
                 self._send(200, settings.state())
             elif path == "/api/memory":
                 self._send(200, settings.memory_state())
+            elif path == "/api/ui":
+                self._send(200, service.live.snapshot())
+            elif path == "/api/activity":
+                self._send(200, {"items": service.live.activity_list()})
+            elif path == "/api/onboarding":
+                self._send(200, settings.onboarding())
+            elif path.startswith("/app/"):
+                self._static(path[len("/app/"):])
             elif path in ("/health", ""):
                 self._send(200, {"ok": True, "dry_run": bool(service.cfg.get("dry_run")), "busy": service.busy,
                                  "queued": service.jobs.qsize(), "llm": service.cfg["llm"]["base_url"],
@@ -370,12 +568,12 @@ def make_handler(service: AgentService, port: int):
     return Handler
 
 
-def serve(cfg: Dict[str, Any], agent: Any, notify: bool = True) -> None:
+def serve(cfg: Dict[str, Any], agent: Any, notify: bool = True, live: Optional[LiveState] = None) -> None:
     host = cfg["server"]["host"]
     port = int(cfg["server"]["port"])
     if host not in ("127.0.0.1", "localhost", "::1"):
         raise SystemExit("Refusing to listen on a non-loopback address.")
-    service = AgentService(cfg, agent, notify=notify)
+    service = AgentService(cfg, agent, notify=notify, live=live)
     try:
         httpd = ThreadingHTTPServer((host, port), make_handler(service, port))
     except OSError as e:

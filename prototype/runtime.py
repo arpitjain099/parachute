@@ -11,7 +11,9 @@ from .tools import AutoApproveConfirmer, FirstOptionAsker, ToolRunner
 
 
 def build(cfg: Dict[str, Any], dry_run: Optional[bool] = None, backend: Optional[str] = None,
-          llm: Optional[llm_mod.Backend] = None) -> Agent:
+          llm: Optional[llm_mod.Backend] = None, live: Any = None) -> Agent:
+    """live: a LiveState from the server. With it, confirmations and choices show
+    in the Mac app when one of its windows is open (dialogs otherwise)."""
     dry = cfg.get("dry_run", False) if dry_run is None else dry_run
     model = llm or llm_mod.from_config(cfg, backend)
     if dry:
@@ -22,7 +24,13 @@ def build(cfg: Dict[str, Any], dry_run: Optional[bool] = None, backend: Optional
         from .ui import DialogAsker, DialogConfirmer
 
         dest = config_mod.llm_destination(cfg)
-        asker = DialogAsker(int(cfg.get("confirm_timeout_s", 90)))
-        confirmer = DialogConfirmer(int(cfg.get("confirm_timeout_s", 90)), badge=f"Cloud: {dest}" if dest else "")
+        timeout = int(cfg.get("confirm_timeout_s", 90))
+        asker = DialogAsker(timeout)
+        confirmer = DialogConfirmer(timeout, badge=f"Cloud: {dest}" if dest else "")
+        if live is not None:
+            from .live import WebAsker, WebConfirmer
+
+            asker = WebAsker(live, asker, timeout)
+            confirmer = WebConfirmer(live, confirmer, timeout)
         runner = ToolRunner(MacHands(cfg, asker), confirmer, asker, dry_run=False)
     return Agent(cfg, runner, model)

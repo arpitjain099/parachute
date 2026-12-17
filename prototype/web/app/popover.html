@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Voice Agent</title>
+<link rel="stylesheet" href="app.css">
+<style>
+  body { background: var(--raised); overflow: hidden; }
+  .pop { height: 100vh; display: flex; flex-direction: column; }
+  .head { display: flex; align-items: center; gap: 12px; padding: 16px 16px 14px; }
+  .orb { width: 40px; height: 40px; border-radius: 20px; display: flex; align-items: center; justify-content: center; gap: 3px; flex: none; background: var(--mint-bg); border: 1px solid var(--mint-line); }
+  .orb i { width: 3px; border-radius: 2px; background: var(--mint); display: block; }
+  .orb.paused { background: var(--hover2); border-color: var(--line2); }
+  .orb.paused i { background: var(--dim); }
+  .orb.busy i { animation: va-wave 1s ease-in-out infinite; }
+  .orb.busy i:nth-child(2) { animation-delay: .15s; } .orb.busy i:nth-child(3) { animation-delay: .3s; }
+  .status { font-size: 15px; font-weight: 600; }
+  .sub { font-size: 12px; color: var(--muted); margin-top: 2px; display: flex; align-items: center; gap: 6px; }
+  .hot { margin: 0 16px; padding: 12px 14px; border-radius: 12px; background: var(--deep); border: 1px solid var(--line); font-size: 13px; color: var(--muted); display: flex; flex-direction: column; gap: 8px; }
+  .hot > div { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+  .hot kbd { min-width: 0; height: 22px; padding: 0 7px; font-size: 11px; border-radius: 6px; border-bottom-width: 2px; }
+  .hot .keys { gap: 4px; justify-content: flex-end; }
+  .today { flex: 1; min-height: 0; overflow-y: auto; padding: 0 8px; }
+  .today h2 { padding: 16px 8px 6px; }
+  .row { display: flex; align-items: center; gap: 12px; padding: 9px 8px; border-radius: 10px; }
+  .row:hover { background: var(--hover); }
+  .row .iconbox { width: 30px; height: 30px; border-radius: 8px; }
+  .row .t { font-size: 14px; }
+  .row .m { font-size: 12px; color: var(--dim); margin-top: 2px; }
+  .empty { padding: 18px 8px; font-size: 13px; color: var(--dim); }
+  .mem { margin: 10px 16px 0; padding: 12px 14px; border-radius: 12px; display: flex; gap: 12px; align-items: center; }
+  .mem span.txt { flex: 1; font-size: 13px; line-height: 1.45; }
+  .foot { display: flex; gap: 8px; padding: 14px 16px 16px; margin-top: 12px; border-top: 1px solid var(--line); }
+  .foot .btn { height: 40px; font-size: 13px; }
+  .foot .btn-fl { flex: 1; }
+  .banner { margin: 0 16px 10px; }
+</style>
+</head>
+<body>
+<div class="pop">
+  <div class="head">
+    <div class="orb" id="orb" aria-hidden="true"><i style="height:8px"></i><i style="height:16px"></i><i style="height:11px"></i></div>
+    <div style="flex:1;min-width:0">
+      <div class="status" id="status" role="status" aria-live="polite">Connecting...</div>
+      <div class="sub" id="sub"></div>
+    </div>
+    <button class="switch" id="pause" role="switch" aria-checked="true" aria-label="Listening. Turn off to pause."></button>
+  </div>
+  <div class="err banner" id="err" hidden></div>
+
+  <div class="hot" id="hot">
+    <div><span>Do something</span><span id="hk-cmd"></span></div>
+    <div><span>Just type</span><span id="hk-dict"></span></div>
+  </div>
+
+  <section class="today" aria-labelledby="today-h">
+    <h2 class="eyebrow" id="today-h">Today</h2>
+    <div id="list"><div class="empty">Nothing yet this session.</div></div>
+  </section>
+
+  <div class="note mint mem" style="align-items:center">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#6EE7C5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0-6 6c0 2.2 1.2 3.6 2.4 4.7.8.8 1.1 1.4 1.1 2.3h5c0-.9.3-1.5 1.1-2.3C16.8 12.6 18 11.2 18 9a6 6 0 0 0-6-6zM10 20h4"></path></svg>
+    <span class="txt" id="memtxt">Memory</span>
+    <button class="btn btn-link" id="seeall">See all</button>
+  </div>
+
+  <div class="foot">
+    <button class="btn btn-fl" id="b-settings">Settings</button>
+    <button class="btn btn-fl" id="b-say">What can I say?</button>
+    <button class="btn btn-text" id="b-quit" style="width:64px;padding:0">Quit</button>
+  </div>
+</div>
+<script src="app.js"></script>
+<script>
+const els = { orb: $("#orb"), status: $("#status"), sub: $("#sub"), pause: $("#pause"), err: $("#err"), list: $("#list") };
+let ui = { paused: false, phase: "idle", cloud: "" }, model = "", hotkeys = {}, busy = false;
+
+function showError(msg) { els.err.textContent = msg || ""; els.err.hidden = !msg; }
+
+function renderHeader() {
+  const paused = !!ui.paused, working = ui.phase === "working";
+  els.orb.className = "orb" + (paused ? " paused" : working ? " busy" : "");
+  els.status.textContent = paused ? "Paused. Hotkey does nothing." : working ? "Working on it" : "Ready when you are";
+  els.pause.setAttribute("aria-checked", String(!paused));
+  els.pause.setAttribute("aria-label", paused ? "Paused. Turn on to start listening." : "Listening. Turn off to pause.");
+  els.sub.innerHTML = ui.cloud
+    ? `<span class="chip blue">${icon("cloud", 13)}Cloud: ${esc(ui.cloud)}</span>`
+    : esc(model ? model + " on this Mac" : "On this Mac");
+}
+
+async function refreshUi() {
+  try { ui = await api("/api/ui"); showError(""); } catch (e) { showError(e.message); els.status.textContent = "Not connected"; return; }
+  renderHeader();
+}
+
+async function refreshState() {
+  const st = await api("/api/state");
+  model = (st.brain && st.brain.model) || "";
+  hotkeys = st.hotkeys || {};
+  $("#hk-cmd").innerHTML = keycaps(hotkeys.command) || '<span class="dim">Not set</span>';
+  $("#hk-dict").innerHTML = keycaps(hotkeys.dictation) || '<span class="dim">Handy default</span>';
+  renderHeader();
+}
+
+async function refreshActivity() {
+  const a = await api("/api/activity");
+  const items = a.items || [];
+  if (!items.length) { els.list.innerHTML = '<div class="empty">Nothing yet this session. Hold the hotkey and say something.</div>'; return; }
+  els.list.innerHTML = items.map((it) => {
+    const [ic, tone] = ACTIVITY_LOOK[it.kind] || ACTIVITY_LOOK.other;
+    let act = "";
+    if (it.undo) act = `<button class="btn btn-sm" data-undo="1" aria-label="Undo: ${esc(it.title)}">Undo</button>`;
+    else if (it.memory_id) act = `<button class="btn btn-sm" data-forget="${esc(it.memory_id)}" aria-label="Forget: ${esc(it.title)}">Forget</button>`;
+    return `<div class="row"><span class="iconbox ${tone}">${icon(ic, 15, 2.2)}</span>
+      <div style="flex:1;min-width:0"><div class="t ellipsis" title="${esc(it.title)}">${esc(it.title)}</div><div class="m ellipsis">${esc(when(it.ts))}${it.detail ? ", " + esc(it.detail) : ""}</div></div>${act}</div>`;
+  }).join("");
+}
+
+async function refreshMemory() {
+  const m = await api("/api/memory");
+  const n = (m.entries || []).length;
+  $("#memtxt").textContent = !m.enabled ? "Memory is off. Nothing new will be saved."
+    : n === 0 ? "Nothing remembered yet. Only you can add things." : `${n} thing${n === 1 ? "" : "s"} remembered. Only you can add them.`;
+}
+
+els.pause.addEventListener("click", async () => {
+  const want = !ui.paused;
+  try { const r = await api("/api/pause", { paused: want }); ui.paused = !!r.paused; showError(""); } catch (e) { showError(e.message); }
+  renderHeader();
+});
+
+els.list.addEventListener("click", async (e) => {
+  const b = e.target.closest("button"); if (!b || busy) return;
+  busy = true; b.disabled = true;
+  try {
+    if (b.dataset.undo) await api("/api/undo", {});
+    else if (b.dataset.forget) await api("/api/memory/forget", { id: b.dataset.forget, memory_id: b.dataset.forget });
+    showError("");
+  } catch (err) { showError(err.message); }
+  busy = false;
+  refreshActivity().catch(() => {}); refreshMemory().catch(() => {});
+});
+
+$("#b-settings").addEventListener("click", () => tauri("open_window", { name: "settings" }));
+$("#seeall").addEventListener("click", () => tauri("open_window", { name: "settings" }));
+$("#b-say").addEventListener("click", () => tauri("open_window", { name: "onboarding" }));
+$("#b-quit").addEventListener("click", () => tauri("quit_app"));
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") tauri("close_window", { name: "popover" }); });
+
+poll(refreshUi, 1000);
+poll(async () => { await Promise.all([refreshState(), refreshActivity(), refreshMemory()].map((p) => p.catch(() => {}))); }, 3000);
+</script>
+</body>
+</html>
