@@ -94,11 +94,13 @@ _VERB_START = re.compile(rf"^(?:{COMMAND_VERBS})\b")
 _CORRECTION = re.compile(r"\b(?:no wait|wait no|no no|i mean|actually|sorry(?! to bother)|scratch that|correction|"
                          r"no that's too (?:loud|quiet|much)|hang on|on second thought)\b")
 _POLITE_LEAD = re.compile(
-    r"^(?:(?:hey|so|okay so|ok so|thank you|thanks|now|and)\s+)*"
+    r"^(?:(?:hey|so|okay so|ok so|thank you|thanks|now|and|like|so like)\s+)*"
     r"(?:sorry to bother you but\s+|if it's not too much trouble\s+|"
     r"i was wondering if you could\s+|i'd (?:appreciate|love) it if you could\s+|"
     r"do you think you could\s+|would you be so kind as to\s+|would it be possible to\s+|"
-    r"(?:could|can|would|will) you (?:please |possibly |maybe |just )?|please\s+)+"
+    r"(?:could|can|would|will) you (?:please |possibly |maybe |just )?|please\s+|possibly\s+|kindly\s+|be so kind as to\s+|"
+    r"(?:i need|i want|i'd like|i would like) you to\s+|go ahead and\s+|"
+    r"(?:i need to|i want to|i'd like to|i would like to)\s+(?=(?:set|create|add|make) (?:a |me a )?reminder))+"
 )
 _MIND_GERUND = re.compile(r"^(?:would you )?mind ([a-z]+ing)\b")
 _GERUND = {"turning": "turn", "opening": "open", "closing": "close", "quitting": "quit", "pausing": "pause",
@@ -119,7 +121,7 @@ _ASR_JOINS = [
 ]
 _MEMORY_REWRITES = [
     (r"^do you (?:know|remember) (?:what )?my (.+?)(?: is)?$", r"what's my \1"),
-    (r"^don't forget (?:that )?", "remember that "),
+    (r"^don't forget that ", "remember that "),
     (r"^(?:you can |please )?forget (?:what i told you about|about) ", "forget "),
     (r"^(?:you can |please )?stop remembering ", "forget "),
     (r"^you can forget ", "forget "),

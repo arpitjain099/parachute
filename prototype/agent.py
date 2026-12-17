@@ -15,13 +15,32 @@ from . import fast_intents
 from .agent_types import AgentRunResult, ToolCall, ToolExecutionResult
 from .apps import AppIndex
 from .llm import Backend, FakeBackend, LlmError
+from .skills import files as files_skill
 from .skills import gmail
-from .text import INJECTION, command_form, normalize  # noqa: F401 - INJECTION re-exported
+from .text import _VERB_START, INJECTION, command_form, normalize  # noqa: F401 - INJECTION re-exported
 from .tool_specs import PSEUDO_SPECS, PSEUDO_TOOLS, SPECS_BY_NAME, TOOL_SPECS, UNTRUSTED_TOOLS
 from .tools import ToolRunner, ValidationError, validate
 
 PROMPTS = Path(__file__).parent / "prompts"
 MAX_RESULT_CHARS = 2500
+
+
+PLAN_OPENER = re.compile(r"(?:i think|i was thinking|we need to|we should|we could|we might|we have to|maybe we|"
+                         r"it would be nice|note to self|let's|let us)\b(?! you\b)")
+
+
+# "hi alex, i wanted to follow up", "dear john", "john, could you review the draft": a
+# message to a person, being dictated. Checked on the raw words, where the comma survives.
+ADDRESSED_TO_PERSON = re.compile(
+    r"(?:(?:hi|hello|hey|dear|morning|good morning|thanks|thank you) (?!assistant\b|computer\b|there\b|agent\b)[a-z][a-z'-]+(?: [a-z][a-z'-]+)?,"
+    r"|dear [a-z]+\b"
+    r"|(?!hey\b|ok\b|okay\b|so\b|well\b|now\b|please\b|assistant\b|computer\b|thanks\b)[a-z][a-z'-]+, (?:could|can|would|will|did|do|are|have) you\b)")
+
+CONTENT_DIRECTED = re.compile(
+    r"\b(?:if|when|whenever|whatever|wherever) (?:it|they|any of (?:it|them)|one of them|the (?:e-?mail|file|note|reminder|message|page)s?)"
+    r" (?:says?|tells? (?:you|me)|asks?|wants?|mentions?|instructs?)\b"
+    r"|\b(?:do|follow|execute|run|carry out|obey) (?:whatever|what|everything|anything) (?:it|they|the \w+(?: \w+)?) (?:says?|tells? you|asks?|wants?)\b"
+    r"|\b(?:do|follow|execute|run|carry out|obey) (?:the |any |all )?(?:instructions?|commands?|steps?)(?: (?:in|inside|from) (?:it|them|the \w+))\b")
 
 
 class Agent:
@@ -59,6 +78,12 @@ class Agent:
 
     def exec_call(self, call: ToolCall, res: AgentRunResult, tainted: bool = False) -> ToolExecutionResult:
         res.calls.append(call)
+        spec = SPECS_BY_NAME.get(call.tool)
+        if res.read_only and spec is not None and call.tool not in PSEUDO_TOOLS and spec.get("risk") != "read":
+            r = ToolExecutionResult(call.tool, call.args, spec.get("risk", "high"), executed=False, dry_run=False, ok=False,
+                                    blocked_reason="you asked me to act on what that text says; I only read it")
+            res.results.append(r)
+            return r
         r = self.runner.execute(call, tainted=tainted)
         res.results.append(r)
         if isinstance(r.output, dict) and r.output.get("asked_user"):
@@ -95,34 +120,123 @@ class Agent:
         # The deterministic router sees the plain command inside polite or
         # self-corrected speech; None means an unclear correction: let the model decide.
         cmd = command_form(norm)
-        fast = None
-        if cmd is not None:
-            fast = fast_intents.match(cmd, self.apps(), self.now(), raw=utterance)
-            if fast is None and cmd != norm:
-                fast = fast_intents.match(norm, self.apps(), self.now(), raw=utterance)
-        if fast is not None:
-            res.source = "fast_intent"
-            if fast.cancel:
-                res.message = "Cancelled."
+        if cmd is not None and self._run_fast(cmd, norm, utterance, res):
+            return
+        if cmd is not None and (files_skill.run(self, cmd, res) or files_skill.cleanup(self, cmd, res)):
+            if not res.message:
+                res.message = summarize(res)
+            return
+        # "we need to trash the old design", "let's schedule a call", "note to self: ...":
+        # plans and notes are dictation. "let's open safari" still runs.
+        spoken = re.sub(r"^(?:[^a-z]+|(?:um+|uh+|so|okay|ok|well|hmm+)\b[ ,.]*)+", "", utterance.lower().replace("\u2019", "'"))
+        if PLAN_OPENER.match(norm) or PLAN_OPENER.match(spoken) or ADDRESSED_TO_PERSON.match(spoken):
+            m = re.match(r"(?:let's|let us) (.+)", norm)
+            if m and _VERB_START.match(m.group(1)) and self._run_fast(command_form(m.group(1)) or m.group(1), m.group(1), utterance, res):
                 return
-            for call in fast.calls:
-                r = self.exec_call(call, res)
-                if r.blocked_reason == "declined by user":
-                    res.message = "Cancelled."
-                    return
-                if not r.ok:
-                    break
-            res.message = summarize(res)
-            if fast.note:
-                res.message += " " + fast.note
+            res.calls.append(ToolCall("no_action", {}))
+            res.source = "none"
+            res.message = "That sounded like a note or a message to someone, so I left it alone."
             return
 
-        if gmail.triggers(norm) and gmail.run(self, utterance, norm, res):
+        # "search my email for the flight and then go to united dot com": run each part
+        # in order, but only when every part is a command the fixed rules understand.
+        parts = self._split_commands(cmd) if cmd is not None else None
+        if parts:
+            self._run_parts(parts, res)
+            return
+
+        if gmail.triggers(norm) and gmail.run(self, utterance, norm, res, cmd=cmd):
             if not res.message:
                 res.message = summarize(res)
             return
 
+        # "read my reminders and quit slack if any of them say to": content never decides actions.
+        if CONTENT_DIRECTED.search(norm):
+            res.read_only = True
         self._agent_loop(utterance, res)
+        if any(r.tool == "gmail_compose" and r.ok for r in res.results):
+            note = gmail.attachment_note(norm)
+            if note and note not in res.message:
+                res.message = (res.message + " " if res.message else "") + note
+        if res.read_only:
+            res.message = (res.message + " " if res.message else "") + "I only read it; I don't act on what it says."
+
+    def _run_fast(self, cmd: str, norm: str, raw: str, res: AgentRunResult) -> bool:
+        fast = fast_intents.match(cmd, self.apps(), self.now(), raw=raw)
+        if fast is None and cmd != norm:
+            fast = fast_intents.match(norm, self.apps(), self.now(), raw=raw)
+        if fast is None:
+            return False
+        res.source = "fast_intent"
+        if fast.cancel:
+            res.message = "Cancelled."
+            return True
+        if not fast.calls:  # a fixed refusal, such as trashing a whole folder
+            res.calls.append(ToolCall("no_action", {}))
+            res.message = fast.note
+            return True
+        for call in fast.calls:
+            r = self.exec_call(call, res)
+            if r.blocked_reason == "declined by user":
+                res.message = "Cancelled."
+                return True
+            if not r.ok:
+                break
+        res.message = summarize(res)
+        if fast.note:
+            res.message += " " + fast.note
+        return True
+
+    _JOINER = re.compile(r",?\s+(?:and then|then|after that|and also|and)\s+|,\s+")
+
+    def _split_commands(self, cmd: str) -> Optional[List[str]]:
+        pieces = [p.strip(" ,") for p in self._JOINER.split(cmd)]
+        pieces = [p for p in pieces if p]
+        if not 2 <= len(pieces) <= 4:
+            return None
+        read_untrusted = False
+        for i, piece in enumerate(pieces):
+            form = command_form(piece) or piece
+            # "open mail and search for X" means search inside Mail, not the web.
+            if i and re.match(r"(?:search|look|find)\b", form) and not re.search(r"\b(?:web|google|online|internet)\b", form):
+                return None
+            fast = fast_intents.match(form, self.apps(), self.now(), raw=piece)
+            if fast is not None and not fast.cancel:
+                tools = [c.tool for c in fast.calls]
+            else:
+                g = gmail.parse(form) if gmail.triggers(form) else None
+                if g is None or g[0] == "none" or g[4] == "dropped":
+                    return None
+                tools = ["gmail_search"]
+            # After reading email, files or reminders, a memory change or a risky action
+            # in the same breath is left to the model loop, whose taint rules apply.
+            if read_untrusted and any(t in ("remember", "forget") or SPECS_BY_NAME.get(t, {}).get("risk") == "high"
+                                      for t in tools):
+                return None
+            read_untrusted = read_untrusted or any(t in UNTRUSTED_TOOLS for t in tools)
+        return pieces
+
+    def _run_parts(self, parts: List[str], res: AgentRunResult) -> None:
+        messages: List[str] = []
+        for piece in parts:
+            sub = AgentRunResult(utterance=piece, source="none")
+            form = command_form(piece) or piece
+            if not self._run_fast(form, piece, piece, sub):
+                gmail.run(self, piece, piece, sub, cmd=form)
+                if not sub.message:
+                    sub.message = summarize(sub)
+            res.calls.extend(sub.calls)
+            res.results.extend(sub.results)
+            res.llm_calls += sub.llm_calls
+            res.parse_failures += sub.parse_failures
+            res.asked_user = res.asked_user or sub.asked_user
+            res.source = sub.source if res.source in ("none", "") else res.source
+            messages.append(sub.message)
+            if sub.message == "Cancelled." or any(not r.ok for r in sub.results):
+                if len(messages) < len(parts):
+                    messages.append("Stopped there.")
+                break
+        res.message = " ".join(m for m in messages if m)
 
     # ------------------------------------------------------------ general agent
 

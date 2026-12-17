@@ -151,7 +151,7 @@ def test_agent_loop_repairs_bad_args_once():
 
 
 def test_bare_text_no_action():
-    res = agent_with(ScriptedBackend([LlmReply(text="no_action")])).handle("we should grab lunch")
+    res = agent_with(ScriptedBackend([LlmReply(text="no_action")])).handle("the lunch place was great")
     assert res.action_calls == []
     assert res.message.startswith("No command recognized")
 

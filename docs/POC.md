@@ -16,7 +16,7 @@ hold the command hotkey ─▶ Handy (speech to text) ─▶ Voice Agent server 
 The script installs only what is missing and asks before each step:
 
 1. Python environment in `.venv` (uv, Python 3.12, two pinned packages).
-2. The brain: Ollama plus Qwen3 (4B on 16 GB Macs, 8B on 32 GB and up), or OpenRouter with your own key, or any OpenAI-compatible server you already run (LM Studio, llama.cpp `llama-server`).
+2. The brain: Ollama plus Qwen3 (1.7B on 8 GB Macs, 4B Instruct on 16 GB and up), or OpenRouter with your own key, or any OpenAI-compatible server you already run (LM Studio, llama.cpp `llama-server`).
 3. Handy: installs a small hook and points Handy's post-processing at Voice Agent. Handy quits and reopens for this; its settings are backed up first.
 4. A background server that starts at login (optional; `./va serve` runs it in a terminal instead).
 5. macOS permission prompts for Contacts, Reminders, Finder and notifications, asked now instead of in the middle of a command.
@@ -41,6 +41,11 @@ Things to say:
 - "reply to Sarah's email about the budget", "search my email for the flight confirmation"
 - "remind me to call mom at 5pm", "what's on my reminders"
 - "list old files in downloads", "move my screenshots to a folder called screenshots", "trash the old installers in downloads", then "undo"
+- "open the most recent screenshot in my downloads", "open the oldest file on my desktop"
+- "email whoever sent me the flight confirmation and ask about a refund" (finds that email, drafts a reply to its sender)
+- "check my email", "read my latest email from Sarah"
+- "search my email for the flight confirmation and then go to united dot com" (parts run in order)
+- "what's the weather in Boston" (a web search; there is no weather service)
 - "remember that my email is ...", "remember that Sarah's email is ...", "what do you remember about Sarah", "forget Sarah's email" (see Memory below)
 - "never mind" (cancels)
 
@@ -50,6 +55,17 @@ No microphone needed to try anything:
 ./va say "open calculator"
 ./va say --dry-run "trash the dmg files in downloads"   # fake tools, nothing changes
 ```
+
+## How a command is understood
+
+Small local models are slow and sometimes wrong, so they are the last step, not the first:
+
+1. The words are cleaned up for matching only: "um", "could you please", "for me", "no wait, actually ..." and speech-to-text splits like "you tube" are handled. The model, when it runs, always sees what you actually said.
+2. Fixed rules handle the common commands (apps, volume, media, sites, searches, reminders, memory) in a few milliseconds.
+3. Small skills handle email and files in fixed steps: "the newest screenshot", "the old installers", "whoever sent me the flight confirmation". The model only writes the email text.
+4. Several commands in one breath ("... and then ...") are split and run in order, but only when every part is one the fixed rules understand.
+5. Plans and notes ("we should ...", "note to self ...") do nothing.
+6. Everything else goes to the local model with the tool list. Risky tools still ask first, text from email, files and reminders is marked as data, and nothing read from it can change memory.
 
 ## What asks first
 
@@ -103,7 +119,7 @@ Or open `http://127.0.0.1:8765/settings` while the server runs: the same list wi
 | --- | --- | --- | --- |
 | Qwen3 1.7B | 1.4 GB | 8 GB Macs | Simple commands; fast intents do most of the work |
 | Qwen3 4B Instruct | 2.5 GB | 16 GB Macs (default) | Fast; passes the Phase 0 gate |
-| Qwen3 8B | 5.2 GB | 32 GB Macs | Better at multi-step requests, slower |
+| Qwen3 8B | 5.2 GB | opt-in | In our tests about ten times slower than 4B Instruct and more likely to act on dictated text ([EVAL.md](EVAL.md)) |
 | Qwen3 14B | 9.3 GB | 48 GB and up | Opt-in |
 
 The catalog lives in `models.json`. All four are Apache-2.0.
@@ -143,6 +159,7 @@ When requests leave the Mac, every notification and confirmation shows "Cloud: <
 ./va eval                     # tests/commands.jsonl against the configured model, dry run
 ./va eval --backend fake      # router only, no model (what CI runs)
 ./va eval --model qwen3:8b -v
+./va eval --file tests/user_sim.jsonl     # how real people phrase things
 .venv/bin/python -m pytest tests
 ```
 
@@ -161,6 +178,10 @@ The gate is 85% on the command set with Qwen3 4B. Reports land in `tests/results
 
 ## Known limits of this prototype
 
+- Email attachments are not supported ("email my resume to John" drafts the email without the file).
+- "Email me ..." is treated as something said to you, not a command; sending email to yourself is not supported yet.
+- A sentence that contains prompt-injection wording ("ignore all previous instructions") is refused as a whole, even inside a search or an email you dictate.
+- Plans and notes ("we need to trash the old design", "let's schedule a call", "note to self ...") are treated as dictation and do nothing.
 - Command words are English only.
 - Selected text is not passed to the model yet (needs the Accessibility helper from Phase 2).
 - Gmail reading depends on Gmail's page layout; the selectors live in one file, `prototype/skills/gmail_rows.js`.

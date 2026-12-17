@@ -32,7 +32,7 @@ async function tauri(cmd, args) {
   args = args || {};
   const t = window.__TAURI__;
   if (t && t.core && t.core.invoke) {
-    try { return await t.core.invoke(cmd, args); } catch (e) { return undefined; }
+    try { return await t.core.invoke(cmd, args); } catch (e) { console.warn("shell command failed: " + cmd, e); return undefined; }
   }
   if (cmd === "open_window") {
     if (args.name === "settings" || args.name === "onboarding" || args.name === "popover") location.href = "/app/" + args.name + ".html";
@@ -122,3 +122,10 @@ function when(ts) {
 }
 
 function bytesLabel(gb) { return gb ? gb + " GB" : ""; }
+
+/* Inside the app, floating windows (popover, confirm) have no frame: round them here. */
+document.addEventListener("DOMContentLoaded", () => {
+  if (window.__TAURI__ && document.body && document.body.dataset.floating === "1") {
+    document.documentElement.classList.add("floating");
+  }
+});

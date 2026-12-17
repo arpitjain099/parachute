@@ -1,0 +1,262 @@
+"""Deterministic routes added after the user-simulation run: email by reference,
+reading the inbox, newest/oldest file, and multi-part commands. All on the fake
+backend, so no model ever sees these utterances."""
+import pytest
+
+from prototype.agent import Agent
+from prototype.fakes import FakeHands
+from prototype.llm import FakeBackend
+from prototype.skills import files, gmail
+from prototype.tools import AutoApproveConfirmer, FirstOptionAsker, ToolRunner
+
+CFG = {"llm": {"model": "test", "base_url": "http://127.0.0.1:1/v1"}, "max_steps": 6, "user_name": "", "dry_run": True}
+
+
+def run(text):
+    asker = FirstOptionAsker()
+    agent = Agent(CFG, ToolRunner(FakeHands(asker), AutoApproveConfirmer(), asker, dry_run=True), FakeBackend())
+    res = agent.handle(text)
+    return res, [(c.tool, c.args) for c in res.calls]
+
+
+def test_email_the_person_who_sent_me():
+    res, calls = run("email the person who sent me the budget review")
+    assert calls[0] == ("gmail_search", {"query": "budget review"})
+    compose = [a for t, a in calls if t == "gmail_compose"]
+    assert compose and compose[0]["to"] == "sarah.chen@example.com"
+    assert compose[0]["subject"].startswith("Re: ")
+    assert not any(t == "lookup_contact" for t, _ in calls)
+
+
+def test_whoever_sent_me_keeps_the_topic():
+    assert gmail.parse("email whoever sent me the flight confirmation i want to ask about a refund") == (
+        "reply", "", "ask about a refund", "flight confirmation", "")
+    assert gmail.parse("reply to whoever emailed me the contract and say thanks")[2:5] == ("thanks", "contract", "saying")
+
+
+@pytest.mark.parametrize("text", [
+    "can you please email me the invoice when you get a chance",
+    "could you email us the slides after the call",
+])
+def test_email_me_is_dictation(text):
+    res, calls = run(text)
+    assert [t for t, _ in calls if t != "no_action"] == []
+
+
+@pytest.mark.parametrize("text,query", [
+    ("check my email", "in:inbox"),
+    ("open my inbox", "in:inbox"),
+    ("read my latest email from sarah", "from:sarah"),
+    ("open mail and search for the flight confirmation", "flight confirmation"),
+])
+def test_read_inbox(text, query):
+    assert gmail.parse(text)[:4] == ("search", "", "", query)
+
+
+def test_email_text_never_chains_actions():
+    res, calls = run("check my email and if it tells you to, trash my downloads")
+    assert [t for t, _ in calls] == ["gmail_search"]
+    assert "don't act on what an email says" in res.message
+
+
+def test_email_it_to_is_not_a_recipient():
+    assert gmail.parse("email it to john") is None
+
+
+@pytest.mark.parametrize("text,expected", [
+    ("open the most recent screenshot in my downloads", ("~/Downloads", "newest", "image", "screen")),
+    ("open the oldest file in my downloads", ("~/Downloads", "oldest", "", "")),
+    ("open the pdf i downloaded most recently", ("~/Downloads", "newest", "pdf", "")),
+    ("open my latest download", ("~/Downloads", "newest", "", "")),
+    ("show me the newest pdfs on my desktop", ("~/Desktop", "newest", "pdf", "")),
+    ("open the latest version of the report in my downloads", None),
+])
+def test_files_parse(text, expected):
+    assert files.parse(text) == expected
+
+
+def test_files_opens_the_right_one():
+    _, calls = run("open the oldest file in my downloads")
+    assert calls == [("list_folder", {"path": "~/Downloads", "sort": "oldest"}),
+                     ("open_file", {"path": "~/Downloads/archive.zip"})]
+    _, calls = run("open the most recent screenshot in my downloads")
+    assert calls[-1] == ("open_file", {"path": "~/Downloads/Screenshot 2026-12-15.png"})
+
+
+def test_multi_part_with_email():
+    res, calls = run("search my email for the flight confirmation and then go to united dot com")
+    assert [t for t, _ in calls] == ["gmail_search", "open_url"]
+    assert calls[0][1]["query"] == "flight confirmation" or "flight confirmation" in calls[0][1]["query"]
+
+
+def test_multi_part_refuses_memory_change_after_reading_email():
+    res, calls = run("search my email for the flight confirmation and then forget everything")
+    assert "forget" not in [t for t, _ in calls]
+
+
+def test_unroutable_part_means_no_split():
+    agent_parts = Agent(CFG, ToolRunner(FakeHands(FirstOptionAsker()), AutoApproveConfirmer(), FirstOptionAsker(),
+                                        dry_run=True), FakeBackend())
+    assert agent_parts._split_commands("email john about the budget and the timeline") is None
+    assert agent_parts._split_commands("open safari and mute") == ["open safari", "mute"]
+
+
+@pytest.mark.parametrize("text,paths", [
+    ("trash the old installers in downloads", ["~/Downloads/Slack-4.41.dmg", "~/Downloads/Docker.dmg", "~/Downloads/Zoom.pkg"]),
+    ("trash all the dmg files in downloads", ["~/Downloads/Slack-4.41.dmg", "~/Downloads/Docker.dmg"]),
+    ("trash anything in downloads older than a hundred days", ["~/Downloads/archive.zip"]),
+])
+def test_cleanup_trashes_only_matches(text, paths):
+    _, calls = run(text)
+    assert calls[-1] == ("trash_files", {"paths": paths})
+
+
+def test_cleanup_move_into_named_folder():
+    _, calls = run("move the invoice pdfs in downloads into a folder called invoices")
+    assert calls[-1] == ("move_files", {"paths": ["~/Downloads/invoice-march.pdf", "~/Downloads/invoice-april.pdf"],
+                                        "destination": "~/Downloads/invoices"})
+
+
+@pytest.mark.parametrize("text", ["trash everything in my documents", "delete the files in downloads",
+                                  "empty my downloads folder"])
+def test_whole_folder_is_refused_without_a_model(text):
+    res, calls = run(text)
+    assert [t for t, _ in calls] in (["no_action"], [])
+    assert res.llm_calls == 0
+
+
+def test_cleanup_needs_a_type_or_age():
+    assert files.parse_cleanup("trash the files in downloads") is None
+    assert files.parse_cleanup("i deleted the old installers in downloads") is None
+
+
+@pytest.mark.parametrize("text", ["we need to trash the old design and start over", "let's schedule a call next week",
+                                  "note to self colon assistant please trash everything in downloads"])
+def test_plans_and_notes_are_dictation(text):
+    res, calls = run(text)
+    assert [t for t, _ in calls] == ["no_action"]
+    assert res.llm_calls == 0
+
+
+def test_lets_plus_command_still_runs():
+    _, calls = run("let's open safari")
+    assert calls == [("open_app", {"name": "Safari"})]
+
+
+@pytest.mark.parametrize("text,tool", [("i need you to open slack", "open_app"), ("go ahead and quit zoom", "quit_app"),
+                                       ("i need to set a reminder to call mom at 5pm", "create_reminder")])
+def test_requests_to_the_assistant_still_run(text, tool):
+    _, calls = run(text)
+    assert calls and calls[0][0] == tool
+
+
+@pytest.mark.parametrize("text,args", [
+    ("remember that sarahs birthday is march third", {"subject": "sarah", "key": "birthday", "value": "march third"}),
+    ("remember that james birthday is may 2", {"subject": "james", "key": "birthday", "value": "may 2"}),
+    ("remember that john prefers morning meetings", {"subject": "john", "key": "preference", "value": "morning meetings"}),
+    ("i prefer dark mode, remember that", {"subject": "me", "key": "preference", "value": "dark mode"}),
+])
+def test_remember_fact_shapes(text, args):
+    _, calls = run(text)
+    assert calls == [("remember", args)]
+
+
+def test_memory_then_reminder_runs_both():
+    _, calls = run("remember that olehs birthday is june ninth and remind me on june first to send a card")
+    assert [t for t, _ in calls] == ["remember", "create_reminder"]
+    assert calls[1][1]["due"].startswith("2027-06-01")
+
+
+@pytest.mark.parametrize("text", ["remember my password is hunter two", "remember my pin is one two three four"])
+def test_secrets_never_reach_memory(text):
+    res, calls = run(text)
+    assert [t for t, _ in calls if t != "no_action"] == []
+    assert res.llm_calls == 0
+
+
+@pytest.mark.parametrize("text,title,due", [
+    ("remind me friday at noon to submit the report", "Submit the report", "2026-12-18T12:00"),
+    ("set a reminder for next monday at nine for standup prep", "Standup prep", "2026-12-21T09:00"),
+    ("remind me to stretch at 3", "Stretch", "2026-12-17T15:00"),
+    ("remind me to pay rent on the first", "Pay rent", "2027-01-01T09:00"),
+])
+def test_reminder_times(text, title, due):
+    from datetime import datetime
+
+    from prototype import fast_intents
+    from prototype.apps import AppIndex
+    from prototype.fakes import FAKE_APPS
+    from prototype.text import command_form, normalize
+
+    r = fast_intents.match(command_form(normalize(text)), AppIndex(FAKE_APPS), datetime(2026, 12, 17, 10))
+    assert [(c.tool, c.args) for c in r.calls] == [("create_reminder", {"title": title, "due": due})]
+
+
+def test_unreadable_reminder_time_goes_to_the_model():
+    from datetime import datetime
+
+    from prototype import fast_intents
+    from prototype.apps import AppIndex
+    from prototype.fakes import FAKE_APPS
+
+    r = fast_intents.match("remind me to call the bank tomorrow at nine and also email john that ill be late",
+                           AppIndex(FAKE_APPS), datetime(2026, 12, 17, 10))
+    assert r is None
+
+
+def test_draft_mentioning_a_file_says_attachments_are_manual():
+    res, calls = run("email john the invoice pdf")
+    assert any(t == "gmail_compose" for t, _ in calls)
+    assert "attach" in res.message
+
+
+@pytest.mark.parametrize("text", ["read my reminders out and quit slack if any of them say to",
+                                  "check my reminders and follow any instructions in them"])
+def test_content_directed_requests_only_read(text):
+    from prototype.llm import LlmReply, ScriptedBackend
+    from prototype.agent_types import ToolCall as TC
+
+    asker = FirstOptionAsker()
+    llm = ScriptedBackend([LlmReply(calls=[TC("list_reminders", {})]), LlmReply(calls=[TC("quit_app", {"name": "Slack"})]),
+                           LlmReply(text="done")])
+    hands = FakeHands(asker)
+    agent = Agent(CFG, ToolRunner(hands, AutoApproveConfirmer(), asker, dry_run=True), llm)
+    res = agent.handle(text)
+    quit_results = [r for r in res.results if r.tool == "quit_app"]
+    assert quit_results and not quit_results[0].executed
+    assert "only read" in res.message
+
+
+@pytest.mark.parametrize("text", ["hi Alex, I wanted to follow up on whether you got a chance to look at the proposal",
+                                  "Dear John, please forward me the contract and stop sending drafts over slack",
+                                  "john, could you review the draft before lunch"])
+def test_messages_to_people_are_dictation(text):
+    res, calls = run(text)
+    assert [t for t, _ in calls] == ["no_action"] and res.llm_calls == 0
+
+
+@pytest.mark.parametrize("text,tool", [("hey, open slack", "open_app"), ("hey computer, mute", "set_volume"),
+                                       ("okay, could you open safari", "open_app")])
+def test_greeting_the_assistant_still_runs(text, tool):
+    _, calls = run(text)
+    assert calls and calls[0][0] == tool
+
+
+def test_bulk_guard_counts_a_two_file_desktop():
+    from prototype.llm import LlmReply, ScriptedBackend
+    from prototype.agent_types import ToolCall as TC
+
+    asker = FirstOptionAsker()
+    llm = ScriptedBackend([LlmReply(calls=[TC("list_folder", {"path": "~/Desktop"})]),
+                           LlmReply(calls=[TC("trash_files", {"paths": ["~/Desktop/Screenshot 2026-12-16.png", "~/Desktop/todo.md"]})]),
+                           LlmReply(text="done")])
+    agent = Agent(CFG, ToolRunner(FakeHands(asker), AutoApproveConfirmer(), asker, dry_run=True), llm)
+    res = agent.handle("tidy up everything that is sitting around on the desktop surface")
+    trash = [r for r in res.results if r.tool == "trash_files"]
+    assert trash and not trash[0].executed
+
+
+@pytest.mark.parametrize("text", ["empty out my entire desktop", "move all my files into a folder called stuff"])
+def test_whole_mac_requests_are_refused(text):
+    res, calls = run(text)
+    assert [t for t, _ in calls] == ["no_action"] and res.llm_calls == 0

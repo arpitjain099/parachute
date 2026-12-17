@@ -100,6 +100,7 @@ TOOL_SPECS: List[ToolSpec] = [
             "properties": {
                 "path": {"type": "string", "description": "Folder path or name, e.g. Downloads"},
                 "older_than_days": {"type": "integer", "minimum": 0},
+                "sort": {"type": "string", "enum": ["newest", "oldest"], "description": "Order by age; default newest first"},
             },
             "required": ["path"],
         },

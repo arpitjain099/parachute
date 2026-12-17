@@ -106,8 +106,9 @@ class OpenAICompatBackend(Backend):
     name = "openai_compat"
 
     def __init__(self, base_url: str, model: str, api_key: str = "", timeout: float = 60, temperature: float = 0,
-                 destination: Optional[str] = None):
+                 destination: Optional[str] = None, max_tokens: int = 1024):
         self.base_url = base_url.rstrip("/")
+        self.max_tokens = max_tokens  # a cap on runaway output, well above any reply or draft
         self.model = model
         self.api_key = api_key
         self.timeout = timeout
@@ -172,7 +173,8 @@ class OpenAICompatBackend(Backend):
     # -------------------------------------------------------------- chat
 
     def chat(self, messages: List[Dict[str, Any]], tools: Optional[List[ToolSpec]] = None, json_mode: bool = False) -> LlmReply:
-        body: Dict[str, Any] = {"model": self.model, "messages": messages, "temperature": self.temperature, "stream": False}
+        body: Dict[str, Any] = {"model": self.model, "messages": messages, "temperature": self.temperature, "stream": False,
+                                "max_tokens": self.max_tokens}
         if tools and self._native_tools_ok:
             body["tools"] = openai_tools(tools)
             body["tool_choice"] = "auto"
@@ -270,7 +272,7 @@ def from_config(cfg: Dict[str, Any], backend: Optional[str] = None) -> Backend:
     return OpenAICompatBackend(
         base_url=llm["base_url"], model=llm["model"], api_key=config_mod.api_key(cfg),
         timeout=float(llm.get("timeout_s", 60)), temperature=float(llm.get("temperature", 0)),
-        destination=config_mod.llm_destination(cfg),
+        destination=config_mod.llm_destination(cfg), max_tokens=int(llm.get("max_tokens", 1024)),
     )
 
 

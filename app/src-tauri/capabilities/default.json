@@ -4,7 +4,7 @@
   "description": "Pages served by the local Voice Agent server may open and close the app's own windows.",
   "windows": ["popover", "onboarding", "settings", "pill", "confirm"],
   "remote": {
-    "urls": ["http://127.0.0.1:8765/app/*"]
+    "urls": ["http://127.0.0.1:8765/*"]
   },
-  "permissions": ["core:default"]
+  "permissions": ["core:default", "allow-open-window", "allow-close-window", "allow-fit-window", "allow-quit-app"]
 }

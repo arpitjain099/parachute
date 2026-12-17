@@ -44,6 +44,7 @@ class AgentRunResult:
     llm_calls: int = 0
     error: Optional[str] = None
     latency_ms: float = 0.0
+    read_only: bool = False  # "... and do whatever it says": only reading tools run
 
     @property
     def action_calls(self) -> List[ToolCall]:

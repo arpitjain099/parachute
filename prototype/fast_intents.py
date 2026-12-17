@@ -9,7 +9,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import List, Optional
+from typing import List, Optional, Tuple
 
 from .agent_types import ToolCall
 from .apps import AppIndex
@@ -90,13 +90,13 @@ def match_open(target: str, apps: AppIndex) -> Optional[ToolCall]:
 
 
 def _volume(t: str) -> Optional[ToolCall]:
-    if re.fullmatch(r"(?:mute|silence)(?: (?:it|the )?(?:sound|audio|volume|computer|mac|speakers))?", t):
+    if re.fullmatch(r"(?:mute|silence)(?: (?:it|everything|(?:the )?(?:sound|audio|volume|computer|mac|speakers)))?", t):
         return ToolCall("set_volume", {"change": "mute"})
-    if re.fullmatch(r"unmute(?: (?:it|the )?(?:sound|audio|volume|computer|mac|speakers))?", t):
+    if re.fullmatch(r"unmute(?: (?:it|(?:the )?(?:sound|audio|volume|computer|mac|speakers)))?", t):
         return ToolCall("set_volume", {"change": "unmute"})
     if re.fullmatch(r"(?:(?:turn|set) (?:the )?)?volume (?:all the way )?(?:to )?(?:max(?:imum)?|full)|max(?:imum)? volume|full volume", t):
         return ToolCall("set_volume", {"level": 100})
-    m = re.fullmatch(r"(?:(?:set|turn|change|put) )?(?:the )?(?:volume|sound)(?: level)?(?: (?:to|at|up to|down to))? " + NUMBER + r"(?: ?%| percent)?", t)
+    m = re.fullmatch(r"(?:(?:set|turn|change|put) )?(?:the )?(?:volume|sound)(?: level)?(?: (?:put|set|turn) it)?(?: (?:to|at|up to|down to))? " + NUMBER + r"(?: ?%| percent)?", t)
     if m:
         n = words_to_number(m.group(1))
         if n is not None:
@@ -135,6 +135,41 @@ def _spoken_times(s: str) -> str:
     return s
 
 
+_WEEKDAYS = "monday|tuesday|wednesday|thursday|friday|saturday|sunday"
+_MONTHS = "january|february|march|april|may|june|july|august|september|october|november|december"
+_TIME_START = re.compile(rf"(?:on|at|by|in|next|this|coming|tomorrow|today|tonight|the|{_WEEKDAYS}|{_MONTHS})\b")
+_TIME_CONTENT = re.compile(rf"\d|today|tomorrow|tonight|morning|noon|midnight|evening|afternoon|night|week|month|minute|hour|"
+                           rf"{_WEEKDAYS}|{_MONTHS}|first|second|third|fourth|fifth|tenth|teenth|tieth|eighth|ninth|twelfth")
+
+
+def _due(phrase: str, now: datetime) -> Optional[datetime]:
+    from .tools_mac import parse_due
+
+    if not _TIME_START.match(phrase) or not _TIME_CONTENT.search(phrase) or re.search(r"\b(?:to|that|for|and|the)$", phrase):
+        return None
+    try:
+        return parse_due(re.sub(r"^(?:at|on|by)\s+(?=\D)", "", phrase), now)
+    except Exception:
+        return None
+
+
+def _split_due(rest: str, now: datetime) -> Tuple[str, str]:
+    """('friday at noon', 'submit the report') from 'friday at noon to submit the report' or
+    'submit the report friday at noon'. The longest phrase that reads as a date wins."""
+    words = rest.split()
+    for k in range(min(8, len(words) - 1), 0, -1):  # leading: "on june first to send a card"
+        cand = " ".join(words[:k])
+        if _due(cand, now) is not None:
+            remainder = re.sub(r"^(?:to|that|about|for)\s+", "", " ".join(words[k:]))
+            if remainder:
+                return cand, remainder
+    for k in range(min(8, len(words) - 1), 0, -1):  # trailing: "call mom at 5pm"
+        cand = " ".join(words[-k:])
+        if _due(cand, now) is not None:
+            return cand, " ".join(words[:-k])
+    return "", rest
+
+
 def _reminder(t: str, now: datetime) -> Optional[FastResult]:
     m = re.fullmatch(r"(?:remind me|set (?:a |me a )?reminder|add (?:a )?reminder|create (?:a )?reminder|make (?:a )?reminder)(?: (?:to|about|for|that))? (.+)", t)
     if not m:
@@ -146,25 +181,20 @@ def _reminder(t: str, now: datetime) -> Optional[FastResult]:
         rest = rest[: rec.start()].strip()
         note = "Repeating reminders aren't supported yet, so I added one reminder."
     due = ""
-    lead = re.match(r"(in \S+ (?:minutes?|mins?|hours?|hrs?|days?|weeks?)|tomorrow(?: (?:morning|afternoon|evening|at \S+(?: ?[ap]\.?m\.?)?))?|tonight|at \d{1,2}(?::\d{2})? ?(?:[ap]\.?m\.?)?)\s+(?:to |that |about )?(.+)", rest)
-    if lead:
-        due, rest = lead.group(1), lead.group(2)
-    else:
-        tail = re.search(r"\s+((?:at|by|on|in|this|next|tomorrow|tonight|before|after)\b.*|(?:today|tomorrow|tonight|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b.*)$", rest)
-        if tail:
-            candidate = tail.group(1)
-            if re.search(r"\d|tomorrow|tonight|today|morning|noon|evening|afternoon|monday|tuesday|wednesday|thursday|friday|saturday|sunday|week|minute|hour", candidate):
-                due, rest = candidate, rest[: tail.start()]
+    # Several commands in one breath are split by the agent, not read as one title.
+    if re.search(r"\s(?:and|then)(?: also| then)? (?:email|e-mail|open|quit|text|message|search|google|set|play|mute|remember|call)\b", rest):
+        return None
+    due, rest = _split_due(rest, now)
     title = rest.strip()
     title = re.sub(r"^(?:to|that i need to|that i have to|i need to|i have to)\s+", "", title)
     if not title:
         return None
     args = {"title": title[0].upper() + title[1:]}
     if due:
-        from .tools_mac import parse_due
-
-        when = parse_due(re.sub(r"^(?:at|on|by)\s+", "", due), now)
-        args["due"] = when.isoformat(timespec="minutes") if when else due
+        when = _due(due, now)
+        if when is None:
+            return None  # an unreadable time: let the model read the whole sentence
+        args["due"] = when.isoformat(timespec="minutes")
     return FastResult([ToolCall("create_reminder", args)], note=note)
 
 
@@ -207,10 +237,48 @@ def _original_case(value: str, raw: str, title: bool = False) -> str:
     return value.title() if title else value
 
 
+_SECRET_KEYS = re.compile(r"\b(?:password|passcode|passphrase|pin(?: number| code)?|credit card|debit card|card number|cvv|cvc|"
+                          r"social security|ssn|api key|token|secret key|private key|bank account|account number|routing number|"
+                          r"security code|login)\b")
+_NAMES_ENDING_IN_S = {"james", "charles", "wes", "chris", "thomas", "nicholas", "lucas", "marcus", "jonas", "elias", "andreas",
+                      "carlos", "luis", "denis", "dennis", "doris", "agnes", "ines", "frances", "lewis", "travis", "curtis",
+                      "ross", "jess", "tess", "cass", "russ", "gus", "max", "alexis", "phyllis", "iris", "lois", "boris"}
+_FACT_VERBS = {"prefers": "preference", "prefer": "preference", "likes": "likes", "like": "likes", "loves": "likes",
+               "love": "likes", "hates": "dislikes", "hate": "dislikes", "doesn't like": "dislikes", "don't like": "dislikes",
+               "is allergic to": "allergy", "am allergic to": "allergy", "works at": "works at", "work at": "works at",
+               "works for": "works at", "work for": "works at", "lives in": "lives in", "live in": "lives in",
+               "goes by": "nickname", "drinks": "drinks", "drink": "drinks"}
+
+
+def _possessive(word: str) -> str:
+    """'sarahs' -> 'sarah' (speech-to-text drops the apostrophe); 'james' stays."""
+    if word in _NAMES_ENDING_IN_S or not word.endswith("s") or word.endswith(("ss", "us", "is")) or len(word) < 4:
+        return word
+    return word[:-1]
+
+
 def _remember(t: str, raw: str) -> Optional[FastResult]:
     suffix = re.search(r"\s+(?:and )?remember (?:that|this|it)$", t)
     if suffix:  # "my name is arpit jain, remember that"
         t = "remember " + t[:suffix.start()]
+    if re.match(r"(?:remember|make a note)\b", t) and _SECRET_KEYS.search(t):
+        return FastResult([], note="I don't keep passwords, PINs, card numbers or keys. A password manager is the safe place for those.")
+    # "remember that sarahs birthday is march third": the apostrophe got lost on the way
+    m = re.fullmatch(r"(?:remember|make a note)(?: that)? (?P<subj>[a-z]+s) (?P<key>" + KNOWN_KEYS
+                     + r"|favou?rite [a-z]+|nickname|company|job title|title|role|team|wife|husband|partner|dog|cat|kids?(?:'s)? names?)"
+                     r" (?:is|are) (?P<value>.+)", t)
+    if m and m.group("subj") not in ("this", "its", "his", "hers", "theirs", "ours", "yours", "thats", "whats"):
+        subject = _possessive(m.group("subj"))
+        return FastResult([ToolCall("remember", {"subject": _original_case(subject, raw, title=True),
+                                                 "key": m.group("key"), "value": _original_case(m.group("value").strip(), raw)})])
+    # "remember that john prefers morning meetings", "remember i'm allergic to peanuts"
+    m = re.fullmatch(r"(?:remember|make a note)(?: that)? (?P<who>i|i'm|[a-z]+) (?P<verb>" + "|".join(sorted(_FACT_VERBS, key=len, reverse=True))
+                     + r") (?P<value>.{2,120})", t.replace("i'm allergic", "i am allergic"))
+    if m and m.group("who") not in ("we", "you", "he", "she", "they", "it", "this", "that", "there", "everyone", "nobody"):
+        who = m.group("who")
+        subject = "me" if who in ("i", "i'm") else _original_case(who, raw, title=True)
+        return FastResult([ToolCall("remember", {"subject": subject, "key": _FACT_VERBS[m.group("verb")],
+                                                 "value": _original_case(m.group("value").strip(), raw)})])
     m = re.fullmatch(r"(?:remember|make a note)(?: that)? (?:my )?(?P<subj>[a-z][a-z .'-]{0,40}?)'s (?P<key>" + _KEY + r") (?:is|are) (?P<value>.+)", t)
     if m and not re.search(r"\b(?:is|are)\b", m.group("subj")):
         subject = m.group("subj").strip()
@@ -218,6 +286,13 @@ def _remember(t: str, raw: str) -> Optional[FastResult]:
         m = re.fullmatch(r"(?:remember|make a note)(?: that)? my (?P<key>" + _KEY + r") (?:is|are) (?P<value>.+)", t)
         subject = "me"
     if not m:
+        # "i prefer window seats, remember that" / "remember that i'm allergic to nuts":
+        # a fact with no "X is Y" shape is kept as a note about the user.
+        n = re.fullmatch(r"remember that (?P<value>.{3,160})", t)
+        if (suffix or n) and not re.match(r"(?:to|i need to|i have to|i should) ", (n.group("value") if n else t[9:])):
+            value = n.group("value") if n else t[len("remember "):]
+            return FastResult([ToolCall("remember", {"subject": "me", "key": "note",
+                                                     "value": _original_case(value.strip(), raw)})])
         return None
     key = m.group("key").strip()
     value = _original_case(m.group("value").strip(), raw, title=key in ("name", "full name", "first name", "last name"))
@@ -260,7 +335,7 @@ def match_single(t: str, apps: AppIndex, now: datetime, raw: str = "") -> Option
         return FastResult([ToolCall("undo_last", {})])
 
     if re.fullmatch(r"(?:what(?:'s| is| are)|show(?: me)?|list|read(?: me)?|tell me|check|open)(?: (?:on|in))? my (?:reminders|to ?dos?|todo list|to do list)(?: list)?"
-                    r"|(?:show|list|read)(?: me)? (?:my |the )?reminders|my reminders|what do i (?:need|have) to do(?: today)?", t):
+                    r"|(?:show|list|read)(?: me)? (?:my |the )?reminders|my reminders|what do i (?:need|have) to do(?: today)?|what do i have (?:on|in) my (?:reminders|to ?do list)", t):
         return FastResult([ToolCall("list_reminders", {})])
     m = re.fullmatch(r"what(?:'s| is) (?:on|in) my (.+?) list", t)
     if m and m.group(1) not in ("reminders", "to do", "todo"):
@@ -269,6 +344,31 @@ def match_single(t: str, apps: AppIndex, now: datetime, raw: str = "") -> Option
     call = _list_folder(t)
     if call:
         return FastResult([call])
+    m = re.fullmatch(r"(?P<verb>trash|delete|remove|empty|clear out|wipe|get rid of|move)(?: out)? (?:everything|all(?: of)?(?: the| my)? (?:files|stuff)|the files|all|the whole(?: \w+)? folder|it all)"
+                     r"(?: (?:in|from|on|inside))? (?:my |the )?(?P<folder>downloads|documents|desktop|home|[a-z]+ folder)(?: folder)?(?: (?:to|into) .+)?", t)
+    m = m or re.fullmatch(r"(?P<verb>empty|clear|wipe|clean)(?: out)? (?:my |the )?(?:entire |whole )?(?P<folder>downloads|documents|desktop)(?: folder)?", t)
+    m = m or re.fullmatch(r"(?P<verb>trash|delete|remove|move|get rid of) (?:all (?:of )?)?(?:my |the )?(?:entire |whole )?(?P<folder>downloads|documents|desktop)(?: folder)?(?: (?:to|into) .+)?", t)
+    if not m:
+        n = re.fullmatch(r"(?P<verb>trash|delete|remove|move|get rid of|wipe) (?:all (?:of )?my (?:files|stuff|documents)|everything(?: i have| on my (?:mac|computer))?|all my things)(?: (?:to|into) .+)?", t)
+        if n:
+            verb = "move" if n.group("verb") == "move" else "trash"
+            return FastResult([], note=f"I won't {verb} all your files at once. Say which files and where, for example "
+                                       f"\u201c{verb} the PDFs in Downloads\u201d.")
+    if m:
+        verb = "move" if m.group("verb") == "move" else "trash"
+        folder = m.group("folder").title()
+        return FastResult([], note=f"I won't {verb} everything in {folder} at once. Say which files, for example "
+                                   f"\u201c{verb} the PDFs in {folder}\u201d.")
+
+    # "what's the weather like in boston": a web search is the honest local answer.
+    m = re.fullmatch(r"(?:what(?:'s| is)|how(?:'s| is)|check) the (?:weather|forecast)(?: like)?(?: (?:in|for|at) (?P<place>[a-z .'-]{2,40}?))?"
+                     r"(?: (?P<when>today|tonight|tomorrow|this week(?:end)?))?", t)
+    if m:
+        q = "weather" + (f" in {m.group('place')}" if m.group("place") else "") + (f" {m.group('when')}" if m.group("when") else "")
+        return FastResult([ToolCall("web_search", {"query": q})])
+    # "what time was the dentist reminder for", "when is my rent reminder"
+    if re.fullmatch(r"(?:what time|when|what day) (?:is|was|'s|are) (?:my |the )?[a-z0-9 '-]{2,40}? reminders?(?: (?:for|set for|due))?", t):
+        return FastResult([ToolCall("list_reminders", {})])
 
     m = re.fullmatch(r"(?:find|look up|search for|look for|open a chat with|message|text) (.+?) (?:on|in) " + MESSAGING_APPS, t)
     if m:
@@ -288,11 +388,19 @@ def match_single(t: str, apps: AppIndex, now: datetime, raw: str = "") -> Option
         if call:
             return FastResult([call])
 
-    m = re.fullmatch(r"(?:open|launch|start|run|switch to|go to|bring up|pull up|fire up|show me|show|navigate to|take me to)\s+(.+)", t)
+    m = (re.fullmatch(r"(?:open|launch|start|run|switch to|go to|bring up|pull up|fire up|show me|show|navigate to|take me to)\s+(.+)", t)
+         or re.fullmatch(r"(?:get|bring|pull) (.+?) (?:up|open)", t))
     if m:
         call = match_open(m.group(1), apps)
         if call:
             return FastResult([call])
+        # "open the the notes thing apple notes": the speaker landed on the name last.
+        words = m.group(1).split()
+        for n in (2, 1):
+            if len(words) > n:
+                app = apps.resolve(" ".join(words[-n:]), cutoff=0.95)
+                if app:
+                    return FastResult([ToolCall("open_app", {"name": app})])
 
     m = re.fullmatch(r"(?:quit|close|exit|kill|shut down|shutdown)\s+(.+?)(?: app)?", t)
     if m:
@@ -349,12 +457,19 @@ def match(text: str, apps: AppIndex, now: Optional[datetime] = None, raw: str = 
     # "open spotify and play", "mute and open zoom": only when every part matches.
     # Tried first so "google X and open calendar" is not one long search.
     if MEMORY_START.match(t):
+        # "remember X and remind me ...": two commands, which the agent splits and runs in order.
+        if re.search(r"\s(?:and|then)(?: also| then)? (?:remind me|open|e-?mail|quit|search|google|set|play|mute|text|go to)\b", t):
+            return None
         return match_single(t, apps, now, raw)  # facts can contain "and"; never split them
     parts = re.split(r"\s+(?:and then|and also|then|and)\s+", t)
     if 1 < len(parts) <= 3:
         calls: List[ToolCall] = []
         notes = []
-        for p in parts:
+        for i, p in enumerate(parts):
+            # "open mail and search for X" means search inside Mail, not the web.
+            if i and re.match(r"(?:search|look|find)\b", p) and not re.search(r"\b(?:web|google|online|internet)\b", p):
+                calls = []
+                break
             r = match_single(p.strip(), apps, now)
             if not r or r.cancel:
                 calls = []

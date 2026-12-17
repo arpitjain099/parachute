@@ -18,7 +18,7 @@ if TYPE_CHECKING:
 
 PROMPTS = Path(__file__).resolve().parent.parent / "prompts"
 
-TRIGGER = re.compile(r"\b(?:e-?mails?|gmail|inbox|mail)\b|^(?:reply|respond) to\b")
+TRIGGER = re.compile(r"\b(?:e-?mails?|gmail|inbox|mail)\b|^(?:reply|respond|write) to\b|^drop (?:a )?(?:line|note) to\b")
 
 _PERSON = r"(?P<person>[a-z0-9@._' -]{1,40}?)"
 _CONN = (r"(?P<conn>about|regarding|re|saying|that|to say|and say|and tell (?:him|her|them)|asking(?: (?:him|her|them))?|"
@@ -26,6 +26,8 @@ _CONN = (r"(?P<conn>about|regarding|re|saying|that|to say|and say|and tell (?:hi
 COMPOSE = [
     re.compile(r"^(?:send|write|draft|compose|shoot|start)?\s*(?:an?\s+)?(?:quick\s+|short\s+|new\s+)?(?:e-?mail|mail)\s+(?:to\s+)?" + _PERSON
                + r"(?:\s+" + _CONN + r"\s+(?P<topic>.+))?$"),
+    # "write to alex about lunch on friday", "drop a line to sam saying thanks"
+    re.compile(r"^(?:write|drop (?:a )?(?:line|note)) to\s+" + _PERSON + r"\s+" + _CONN + r"\s+(?P<topic>.+)$"),
     # "email sarah the budget numbers"
     re.compile(r"^(?:e-?mail|mail)\s+(?P<person>[a-z0-9@._'-]+)\s+(?P<conn>)(?P<topic>(?:the|a|an|my|our|this|those|these)\s+.+)$"),
 ]
@@ -34,6 +36,18 @@ REPLY = [
     re.compile(r"^(?:reply|respond|answer|write back)(?: back)? to\s+" + _PERSON + r"(?:'s|s')?\s+(?:latest\s+|last\s+|recent\s+)?(?:e-?mail|message|mail)(?:\s+(?:about|regarding|on)\s+(?P<topic>.+))?$"),
     re.compile(r"^(?:reply|respond) to (?:the |my |that )?(?:latest |last )?(?:e-?mail|message|mail) from\s+" + _PERSON + r"(?:\s+(?:about|regarding|on)\s+(?P<topic>.+))?$"),
 ]
+# "email the person who sent me the budget review": find that email, reply to its sender.
+RELATIVE = re.compile(
+    r"^(?:(?:send an? )?e-?mail|write to|reply to|respond to|message|get back to)\s+(?:the (?:person|guy|people|one|sender)|whoever|whomever|the folks)"
+    r"\s+(?:who|that)?\s*(?:sent|e-?mailed|forwarded)(?: me| us)?\s+(?P<query>.+?)"
+    r"(?:(?:,|\s)\s*(?:i want to|i'd like to|i need to|and|to|asking|about|saying)\s+(?P<topic>.+))?$")
+# "check my email", "read my latest email from sarah", "open my inbox" (anything after
+# "and ..." is dropped on purpose: email text never decides what to do next)
+READ = re.compile(
+    r"^(?:check|read|open|show|show me|look at|pull up|go through|get)(?: me)?\s+(?:my |the |our )?(?:latest |last |recent |new |newest |most recent |unread )*"
+    r"(?:e-?mails?|inbox|gmail|mail)(?: inbox)?(?:\s+from\s+(?P<sender>[a-z0-9@._'-]+(?: [a-z]+)?))?"
+    r"(?P<rest>(?:,|\s+(?:and|then|but)\b).*)?$")
+SELF = {"me", "us", "myself", "ourselves"}
 SEARCH = [
     re.compile(r"^(?:search|check|look through|look in|go through|scan)\s+(?:my\s+)?(?:e-?mails?|gmail|inbox|mail)\s+(?:for|about)\s+(?P<query>.+)$"),
     re.compile(r"^(?:find|show me|look for|get|pull up|search for|open)\s+(?:the\s+|an?\s+|my\s+|that\s+)?(?:e-?mails?|mail)\s+(?:from|about|with|regarding|on)\s+(?P<query>.+)$"),
@@ -41,6 +55,15 @@ SEARCH = [
     re.compile(r"^(?:do i have|did i get) (?:any |an )?(?:new )?(?:e-?mails?|mail) (?P<query>(?:from|about) .+)$"),
     re.compile(r"^(?:did|has) (?P<query>[a-z]+) (?:e-?mail(?:ed)?|sen[dt]) me(?: an? e-?mail)?(?: (?:about|regarding) (?P<topic>.+))?$"),
 ]
+
+
+_FILE_MENTION = re.compile(r"\battach\w*|\b(?:pdf|resume|cv|file|document|spreadsheet|screenshot|photo|invoice|slides|deck)s?\b"
+                           r"|\b(?:e-?mail|send|forward) (?:it|them|this|that|those) to\b")
+ATTACH_NOTE = "I can't attach files yet, so drag the file into the draft before you send it."
+
+
+def attachment_note(norm: str) -> str:
+    return ATTACH_NOTE if _FILE_MENTION.search(norm) else ""
 
 
 def triggers(norm: str) -> bool:
@@ -55,6 +78,23 @@ def _clean_person(p: str) -> str:
 
 def parse(norm: str) -> Optional[Tuple[str, str, str, str, str]]:
     """(action, person, topic, query, connector) from the regexes, or None."""
+    m = RELATIVE.match(norm)
+    if m:
+        q = re.sub(r"^(?:the|an?|my|that|those|these)\s+", "", m.group("query").strip())
+        topic = (m.group("topic") or "").strip()
+        say = re.match(r"(?:say|tell (?:them|him|her))\s+(?:that\s+)?", topic)
+        return "reply", "", topic[say.end():] if say else topic, q, "saying" if say else ""
+    m = READ.match(norm)
+    if m:
+        sender = (m.group("sender") or "").strip()
+        q = f"from:{sender}" if sender else "in:inbox"
+        rest = (m.group("rest") or "").strip(" ,")
+        # "open mail and search for the flight confirmation": the search is the point.
+        s = re.fullmatch(r"(?:and |then |and then )?(?:search|look|find)(?: it)?(?: for)? (?P<q>.+)", rest)
+        if s:
+            q = re.sub(r"^(?:the|an?|my)\s+", "", s.group("q").strip())
+            return "search", "", "", (f"from:{sender} " if sender else "") + q, ""
+        return "search", "", "", q, "dropped" if rest else ""
     for rx in REPLY:
         m = rx.match(norm)
         if m:
@@ -72,7 +112,11 @@ def parse(norm: str) -> Optional[Tuple[str, str, str, str, str]]:
         m = rx.match(norm)
         if m:
             person = _clean_person(m.group("person"))
-            if len(person.split()) <= 3 and person not in ("", "me", "everyone", "the team"):
+            if person and person.split()[0] in ("it", "them", "this", "that", "those", "these", "him", "her"):
+                return None  # "email it to john": refers to something said before
+            if person and person.split()[0] in SELF:  # "can you email me the invoice": someone talking to the user
+                return "none", "", "", "", ""
+            if len(person.split()) <= 3 and person not in ("", "everyone", "the team"):
                 return "compose", person, (m.group("topic") or "").strip(), "", (m.group("conn") or "")
     return None
 
@@ -132,14 +176,18 @@ def _draft(agent: "Agent", recipient: str, topic: str, context: str, res: AgentR
     return fallback
 
 
-def run(agent: "Agent", utterance: str, norm: str, res: AgentRunResult) -> bool:
+def run(agent: "Agent", utterance: str, norm: str, res: AgentRunResult, cmd: Optional[str] = None) -> bool:
     """True when the skill handled the utterance (including deciding it is not a command)."""
     parsed = parse(norm)
+    if parsed is None and cmd and cmd != norm:
+        parsed = parse(cmd)
     if parsed is None:
         parsed = _llm_extract(agent, utterance, res)
         if parsed is None:
             return False
     action, person, topic, query, conn = parsed
+    if action == "compose" and _clean_person(person).lower() in SELF:
+        action = "none"
     say = any(conn.startswith(c) for c in SAY_CONNECTORS)
     forced_subject = topic if conn.startswith("with") and "subject" in conn else ""
     res.source = "skill:gmail"
@@ -157,6 +205,8 @@ def run(agent: "Agent", utterance: str, norm: str, res: AgentRunResult) -> bool:
                 res.message = f"{len(rows)} email(s) for '{q}'. {top}"
             else:
                 res.message = (r.output or {}).get("note") or f"No emails found for '{q}'."
+            if conn == "dropped":
+                res.message += " I only read email; I don't act on what an email says."
         return True
 
     # compose or reply
@@ -179,7 +229,7 @@ def run(agent: "Agent", utterance: str, norm: str, res: AgentRunResult) -> bool:
     context = ""
     subject_hint = ""
     if action == "reply":
-        q = (f"from:{email} " if email else (f"from:{person} " if person else "")) + topic
+        q = query or (f"from:{email} " if email else (f"from:{person} " if person else "")) + topic
         r = agent.exec_call(ToolCall("gmail_search", {"query": q.strip() or topic}), res)
         rows = (r.output or {}).get("results", []) if r.ok and isinstance(r.output, dict) else []
         if rows:
@@ -188,6 +238,10 @@ def run(agent: "Agent", utterance: str, norm: str, res: AgentRunResult) -> bool:
             context = "<data>\n" + json.dumps(rows[:3], ensure_ascii=False)[:1500] + "\n</data>"
             if not email and first.get("email"):
                 email = first["email"]
+            if not display and first.get("from"):
+                display = str(first["from"]).split("<")[0].strip()
+        elif query:
+            res.message = f"No email matching '{query}', so I opened a blank draft."
 
     draft = _draft(agent, display, "" if forced_subject else (topic or subject_hint), context, res, say=say)
     subject = forced_subject[:1].upper() + forced_subject[1:] if forced_subject else draft["subject"]
@@ -196,4 +250,7 @@ def run(agent: "Agent", utterance: str, norm: str, res: AgentRunResult) -> bool:
     r = agent.exec_call(ToolCall("gmail_compose", {"to": email, "subject": subject, "body": draft["body"]}), res)
     if r.ok:
         res.message = (res.message + " " if res.message else "") + str(r.output)
+        note = attachment_note(norm)
+        if note:
+            res.message += " " + note
     return True

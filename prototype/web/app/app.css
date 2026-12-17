@@ -148,3 +148,7 @@ textarea.input { height: auto; padding: 10px 14px; line-height: 1.5; resize: ver
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* Frameless app windows: transparent corners, rounded card. */
+html.floating { background: transparent !important; }
+html.floating body { border-radius: 14px; overflow: hidden; height: 100vh; box-sizing: border-box; border: 1px solid var(--line); }

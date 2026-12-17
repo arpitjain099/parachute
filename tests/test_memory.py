@@ -179,7 +179,7 @@ def test_injection_phrases_are_not_stored(store):
 def test_secret_refusal_reaches_the_user_and_nothing_is_saved(store):
     agent, _ = make_agent(store)
     res = agent.handle("remember that my password is hunter2")
-    assert res.source == "fast_intent" and not res.results[0].ok
+    assert res.source == "fast_intent" and res.action_calls == []  # refused before any tool runs
     assert "password" in res.message.lower() and "hunter2" not in res.message
     assert store.list() == []
 

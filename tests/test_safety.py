@@ -239,6 +239,6 @@ def test_catalog_recommendation_follows_spec_table():
 
     assert catalog.recommended(8)["ollama_tag"] == "qwen3:1.7b"
     assert catalog.recommended(16)["ollama_tag"] == "qwen3:4b-instruct"
-    assert catalog.recommended(32)["ollama_tag"] == "qwen3:8b"
-    assert catalog.recommended(128)["ollama_tag"] == "qwen3:8b"  # 14B is opt-in
+    assert catalog.recommended(32)["ollama_tag"] == "qwen3:4b-instruct"  # 8B is opt-in: slower, worse on dictation
+    assert catalog.recommended(128)["ollama_tag"] == "qwen3:4b-instruct"
     assert catalog.find("qwen3-8b")["ollama_tag"] == "qwen3:8b"

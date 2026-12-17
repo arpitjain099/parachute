@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 import platform
 import shutil
 import subprocess
@@ -113,6 +114,14 @@ def run_checks(cfg: Dict[str, Any]) -> List[Check]:
     return checks
 
 
+def _peek(folder: Path) -> None:
+    try:
+        with os.scandir(folder) as it:
+            next(it, None)
+    except PermissionError:
+        raise RuntimeError(f"macOS blocked reading {folder.name}. Allow it in System Settings > Privacy & Security > Files and Folders.")
+
+
 def warm_up_permissions() -> List[Tuple[str, str]]:
     """Trigger each macOS permission prompt now, during setup, instead of in
     the middle of a command. Every call is read-only."""
@@ -124,6 +133,11 @@ def warm_up_permissions() -> List[Tuple[str, str]]:
         ("Finder", lambda: subprocess.run(["osascript", "-e", 'tell application "Finder" to get name of startup disk'],
                                           capture_output=True, text=True, timeout=60, check=True)),
     ]
+    # Downloads, Desktop and Documents each have their own macOS prompt; listing a
+    # folder once (names only, nothing kept) asks now instead of mid-command.
+    for folder in ("Downloads", "Desktop", "Documents"):
+        if (Path.home() / folder).is_dir():
+            probes.append((folder, lambda f=folder: _peek(Path.home() / f)))
     for name, fn in probes:
         try:
             fn()

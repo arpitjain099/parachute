@@ -52,7 +52,7 @@
       "recommended_ram_gb": 32,
       "tier": "optional",
       "license": "Apache-2.0",
-      "blurb": "Better at multi-step requests, slower to answer.",
+      "blurb": "Opt-in. In our tests about ten times slower than 4B Instruct and more likely to act on dictated text.",
       "download_url": "REPLACE_WITH_REAL_URL",
       "sha256": "REPLACE_WITH_REAL_SHA256"
     },

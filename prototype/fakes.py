@@ -104,12 +104,13 @@ class FakeHands(MemoryToolsMixin):
                 if any(w.rstrip("s") in f["path"].lower() for w in words) and kind_matches(kind, f["kind"])]
         return {"query": query, "count": len(hits), "files": hits[:15]}
 
-    def list_folder(self, path: str, older_than_days: Optional[int] = None) -> Dict[str, Any]:
+    def list_folder(self, path: str, older_than_days: Optional[int] = None, sort: str = "newest") -> Dict[str, Any]:
         folder = str(expand_path(path)).replace(str(expand_path("~")), "~", 1)
         if folder not in FAKE_FILES:
             raise ToolError(f"{path} is not a folder")
         items = [{"path": f"{folder}/{n}", "kind": k, "age_days": a} for n, k, a in FAKE_FILES[folder]
                  if older_than_days is None or a >= older_than_days]
+        items.sort(key=lambda x: x["age_days"], reverse=(sort == "oldest"))
         by_kind: Dict[str, int] = {}
         for it in items:
             by_kind[it["kind"]] = by_kind.get(it["kind"], 0) + 1

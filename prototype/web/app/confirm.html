@@ -7,12 +7,12 @@
 <link rel="stylesheet" href="app.css">
 <style>
   body { background: var(--raised); overflow: hidden; }
-  .card-win { height: 100vh; display: flex; flex-direction: column; gap: 16px; padding: 22px; }
+  .card-win { max-height: 100vh; display: flex; flex-direction: column; gap: 16px; padding: 22px; }
   .top { display: flex; align-items: center; gap: 10px; }
   .count { margin-left: auto; font-size: 12px; color: var(--dim); font-variant-numeric: tabular-nums; }
   .title { font-size: 24px; line-height: 1.2; overflow-wrap: anywhere; }
   .summary { font-size: 14px; color: var(--muted); margin-top: 8px; line-height: 1.5; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
-  .body { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 16px; padding: 4px; margin: -4px; }
+  .body { flex: 0 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 16px; padding: 4px; margin: -4px; }
   .list { border: 1px solid var(--line); border-radius: 12px; background: #171A20; padding: 6px 0; }
   .li { display: flex; align-items: center; gap: 10px; padding: 6px 14px; font-size: 14px; min-height: 36px; }
   .li svg { color: var(--dim); }
@@ -33,7 +33,7 @@
   .gone { margin: auto; color: var(--dim); font-size: 14px; }
 </style>
 </head>
-<body>
+<body data-floating="1">
 <main class="card-win" id="win" aria-live="polite"><div class="gone">Waiting...</div></main>
 <script src="app.js"></script>
 <script>
@@ -76,7 +76,7 @@ function renderConfirm(p) {
   const emptyPaths = edit && (p.fields || []).some((f) => isList(f) && f.name === "paths" && fieldValue(f).length === 0);
   return `
     <div class="top"><span class="chip amber">Needs your OK</span><span class="count" id="count"></span></div>
-    <div><h1 class="title">${esc(p.title)}</h1>${p.summary && (!items.length || edit) ? `<p class="summary">${esc(p.summary)}</p>` : ""}</div>
+    <div><h1 class="title">${esc(p.title)}</h1>${p.summary && (!items.length || edit) && !redundant(p) ? `<p class="summary">${esc(p.summary)}</p>` : ""}</div>
     <div class="body">${body}
       ${utterance ? `<div class="said">You said: <q>${esc(utterance)}</q>.</div>` : ""}</div>
     ${errMsg ? `<div class="err" role="alert">${esc(errMsg)}</div>` : ""}
@@ -99,6 +99,21 @@ function renderChoose(p) {
     <div class="hint">Escape cancels.</div>`;
 }
 
+/* "Quit Calculator" under "Quit Calculator?" says nothing new. */
+function redundant(p) {
+  const norm = (x) => String(x || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  return norm(p.title).includes(norm(p.summary)) || norm(p.summary).includes(norm(p.title));
+}
+
+/* Ask the shell to size the window to the card, so a one-line question is a small card. */
+let lastFit = 0;
+function fitWindow() {
+  const h = Math.ceil(win.scrollHeight);
+  if (Math.abs(h - lastFit) < 2) return;
+  lastFit = h;
+  tauri("fit_window", { name: "confirm", height: h });
+}
+
 function render(focus) {
   if (!prompt) { win.innerHTML = '<div class="gone">Nothing to confirm.</div>'; return; }
   const keep = document.activeElement && document.activeElement.id;
@@ -106,6 +121,7 @@ function render(focus) {
   win.innerHTML = prompt.kind === "choose" ? renderChoose(prompt) : renderConfirm(prompt);
   const b = $(".body", win); if (b) b.scrollTop = scroll;
   tickCount();
+  requestAnimationFrame(fitWindow);
   if (focus === "default") {
     const t = prompt.kind === "choose" ? $("[data-choice]", win) : $(".is-default", win);
     if (t) t.focus();

@@ -20,6 +20,7 @@ import threading
 import time
 import traceback
 import uuid
+import socketserver
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Dict, Optional
@@ -74,9 +75,22 @@ SETTINGS_PANES = {
     "automation": "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation",
     "contacts": "x-apple.systempreferences:com.apple.preference.security?Privacy_Contacts",
     "reminders": "x-apple.systempreferences:com.apple.preference.security?Privacy_Reminders",
+    "files": "x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders",
     "handy-download": "https://handy.computer",
     "ollama-download": "https://ollama.com/download",
 }
+
+
+class LocalHTTPServer(ThreadingHTTPServer):
+    """HTTPServer.server_bind calls socket.getfqdn(), a reverse DNS lookup that
+    can go out over multicast DNS. Inside the Mac app that makes macOS ask for
+    Local Network access, which this loopback-only server never needs."""
+
+    def server_bind(self) -> None:
+        socketserver.TCPServer.server_bind(self)
+        host, port = self.server_address[:2]
+        self.server_name = str(host)
+        self.server_port = port
 
 
 class Job:
@@ -575,7 +589,7 @@ def serve(cfg: Dict[str, Any], agent: Any, notify: bool = True, live: Optional[L
         raise SystemExit("Refusing to listen on a non-loopback address.")
     service = AgentService(cfg, agent, notify=notify, live=live)
     try:
-        httpd = ThreadingHTTPServer((host, port), make_handler(service, port))
+        httpd = LocalHTTPServer((host, port), make_handler(service, port))
     except OSError as e:
         raise SystemExit(f"Can't listen on {host}:{port} ({e.strerror}). Is another `va serve` already running? Check: lsof -i :{port}")
     httpd.daemon_threads = True

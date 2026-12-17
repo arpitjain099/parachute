@@ -143,6 +143,7 @@ function vPerms() {
     ["Contacts", "person", 'So "email Sarah" finds the right Sarah.', "contacts"],
     ["Reminders", "clock", "So I can set reminders, after asking you.", "reminders"],
     ["Finder", "file", "So I can find, move and trash files, after asking you.", "automation"],
+    ["Your folders", "file", "Downloads, Desktop and Documents, so \u201copen the newest screenshot\u201d works. Each folder asks once.", "files"],
   ];
   const handy = [
     ["Microphone", "mic", "Handy needs it to hear you. If dictation already works, this is done.", "microphone"],
@@ -268,6 +269,11 @@ const actions = {
     try {
       const r = await api("/api/onboarding/permissions", {});
       (r.results || []).forEach((x) => { perm.results[String(x.name || "").toLowerCase()] = x; });
+      const folders = (r.results || []).filter((x) => ["Downloads", "Desktop", "Documents"].includes(x.name));
+      if (folders.length) {
+        const bad = folders.filter((x) => !x.ok);
+        perm.results["your folders"] = bad.length ? { ok: false, detail: bad.map((x) => x.name).join(", ") + " blocked." } : { ok: true };
+      }
     } catch (e) { perm.err = e.message; }
     perm.busy = false; render();
   },

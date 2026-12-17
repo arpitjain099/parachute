@@ -25,10 +25,6 @@ const POPOVER: (f64, f64) = (380.0, 600.0);
 const PILL: (f64, f64) = (560.0, 96.0);
 const CONFIRM: (f64, f64) = (460.0, 620.0);
 
-// Undecorated windows get no rounded corners from macOS, so the page draws them.
-const ROUNDED: &str = "document.addEventListener('DOMContentLoaded',function(){var s=document.createElement('style');\
-s.textContent='html{background:transparent!important}body{border-radius:14px;overflow:hidden}';\
-document.head.appendChild(s);});";
 
 struct Server(Mutex<Option<Child>>);
 
@@ -112,8 +108,7 @@ fn build_window(app: &AppHandle, label: &str) -> tauri::Result<WebviewWindow> {
             .resizable(false)
             .always_on_top(true)
             .skip_taskbar(true)
-            .visible(false)
-            .initialization_script(ROUNDED),
+            .visible(false),
         "pill" => b
             .title("Voice Agent")
             .inner_size(PILL.0, PILL.1)
@@ -135,8 +130,7 @@ fn build_window(app: &AppHandle, label: &str) -> tauri::Result<WebviewWindow> {
             .always_on_top(true)
             .skip_taskbar(true)
             .visible_on_all_workspaces(true)
-            .visible(false)
-            .initialization_script(ROUNDED),
+            .visible(false),
         "onboarding" => {
             let b = b.title("Welcome to Voice Agent").inner_size(820.0, 640.0).resizable(false).center();
             #[cfg(target_os = "macos")]
@@ -296,6 +290,20 @@ fn close_window(app: AppHandle, name: String) -> Result<(), String> {
     }
 }
 
+/// The confirmation card asks for the height of its content, so a one-line
+/// question is a small card and a long file list is a tall one.
+#[tauri::command]
+fn fit_window(app: AppHandle, name: String, height: f64) -> Result<(), String> {
+    if name != "confirm" {
+        return Err("only the confirmation card resizes".into());
+    }
+    let w = app.get_webview_window(&name).ok_or("no such window")?;
+    let h = height.clamp(160.0, 760.0);
+    w.set_size(tauri::LogicalSize::new(CONFIRM.0, h)).map_err(|e| e.to_string())?;
+    place(&w, (CONFIRM.0, h), "top-right");
+    Ok(())
+}
+
 #[tauri::command]
 fn quit_app(app: AppHandle) {
     stop_server(&app);
@@ -305,7 +313,7 @@ fn quit_app(app: AppHandle) {
 fn main() {
     let app = tauri::Builder::default()
         .manage(Server(Mutex::new(None)))
-        .invoke_handler(tauri::generate_handler![open_window, close_window, quit_app])
+        .invoke_handler(tauri::generate_handler![open_window, close_window, fit_window, quit_app])
         .on_window_event(|w, e| {
             if let WindowEvent::Focused(false) = e {
                 if w.label() == "popover" {
@@ -386,6 +394,10 @@ fn main() {
         // A menu bar app keeps running when its windows close.
         RunEvent::ExitRequested { api, code, .. } if code.is_none() => api.prevent_exit(),
         RunEvent::Exit => stop_server(app),
+        // Opening the app again (Spotlight, Finder) shows Settings: on a crowded
+        // menu bar the notch can hide the icon, and this is the way back in.
+        #[cfg(target_os = "macos")]
+        RunEvent::Reopen { .. } => show_main(app, "settings"),
         _ => {}
     });
 }

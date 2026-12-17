@@ -23,10 +23,11 @@ def llm_models() -> List[Dict[str, Any]]:
 
 
 def recommended(ram: Optional[int] = None) -> Dict[str, Any]:
-    """SPEC model table: the largest model whose recommended RAM fits, never
-    above the 8B on a 32 GB Mac (the 14B is opt-in)."""
+    """The largest small or default model whose recommended RAM fits. Bigger
+    models stay opt-in: on the user-simulation sets the 8B was about ten times
+    slower than the 4B Instruct and acted on more dictated text (see docs/EVAL.md)."""
     ram = ram if ram is not None else ram_gb()
-    models = [m for m in llm_models() if m["tier"] != "large"]
+    models = [m for m in llm_models() if m["tier"] in ("small", "default")]
     fitting = [m for m in models if m["recommended_ram_gb"] <= max(ram, 8)]
     return fitting[-1] if fitting else models[0]
 

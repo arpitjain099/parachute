@@ -284,7 +284,7 @@ class MacHands(MemoryToolsMixin):
             ],
         }
 
-    def list_folder(self, path: str, older_than_days: Optional[int] = None) -> Dict[str, Any]:
+    def list_folder(self, path: str, older_than_days: Optional[int] = None, sort: str = "newest") -> Dict[str, Any]:
         folder = expand_path(path, self.home)
         if not folder.is_dir():
             raise ToolError(f"{path} is not a folder")
@@ -310,7 +310,7 @@ class MacHands(MemoryToolsMixin):
             by_kind[k] = by_kind.get(k, 0) + 1
             items.append({"path": str(p).replace(str(self.home), "~", 1), "kind": k,
                           "size_mb": round(st.st_size / 1e6, 1) if e.is_file() else None, "age_days": age})
-        items.sort(key=lambda x: x["age_days"])
+        items.sort(key=lambda x: x["age_days"], reverse=(sort == "oldest"))
         return {"folder": str(folder).replace(str(self.home), "~", 1), "count": len(items), "by_kind": by_kind, "items": items[:60],
                 "truncated": len(items) > 60}
 
@@ -474,6 +474,34 @@ class MacHands(MemoryToolsMixin):
         return {"count": len(items), "reminders": items, "untrusted": True}
 
 
+_ORDINALS = {"first": 1, "second": 2, "third": 3, "fourth": 4, "fifth": 5, "sixth": 6, "seventh": 7, "eighth": 8,
+             "ninth": 9, "tenth": 10, "eleventh": 11, "twelfth": 12, "thirteenth": 13, "fourteenth": 14, "fifteenth": 15,
+             "sixteenth": 16, "seventeenth": 17, "eighteenth": 18, "nineteenth": 19, "twentieth": 20, "thirtieth": 30}
+_ORDINAL_RX = re.compile(r"\b(?:(twenty|thirty)[ -])?(" + "|".join(_ORDINALS) + r")\b")
+
+
+def _spoken_date(t: str) -> str:
+    """'june first' -> 'june 1st', 'next monday at 9' -> 'monday at 9' (dateparser reads neither)."""
+    t = re.sub(r"^(?:on|by)\s+", "", t.strip().lower())
+    if re.fullmatch(r"\d{1,2}(?::\d{2})?", t):
+        t = "at " + t  # a bare "5" in a due time is a clock time, not May
+    t = _ORDINAL_RX.sub(lambda m: f"{({'twenty': 20, 'thirty': 30}.get(m.group(1) or '', 0)) + _ORDINALS[m.group(2)]}"
+                        + ("st" if _ORDINALS[m.group(2)] == 1 else "nd" if _ORDINALS[m.group(2)] == 2
+                           else "rd" if _ORDINALS[m.group(2)] == 3 else "th"), t)
+    t = re.sub(r"\b(?:next|this|coming|this coming)\s+(?=(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b)", "", t)
+    t = re.sub(r"^the\s+(?=\d)", "", t)
+
+    def clock(m: "re.Match[str]") -> str:  # "at 9" with no am/pm: 7 to 11 morning, 12 to 6 afternoon
+        h = int(m.group(1))
+        mins = m.group(2) or "00"
+        if h > 12:
+            return f"at {h}:{mins}"
+        return f"at {h}:{mins} {'am' if 7 <= h <= 11 else 'pm'}"
+
+    t = re.sub(r"\bat (\d{1,2})(?::(\d{2}))?(?!\s*(?:[ap]\.?m|\d|o'?clock))", clock, t)
+    return t
+
+
 def parse_due(text: str, now: Optional[datetime] = None) -> Optional[datetime]:
     now = now or datetime.now()
     t = text.strip()
@@ -486,12 +514,27 @@ def parse_due(text: str, now: Optional[datetime] = None) -> Optional[datetime]:
         pass
     import dateparser  # pinned dependency; only needed here
 
-    dt = dateparser.parse(t, settings={"PREFER_DATES_FROM": "future", "RELATIVE_BASE": now,
-                                         "RETURN_AS_TIMEZONE_AWARE": False})
+    settings = {"PREFER_DATES_FROM": "future", "RELATIVE_BASE": now, "RETURN_AS_TIMEZONE_AWARE": False}
+    spoken = t
+    t = _spoken_date(t)
+    day = re.fullmatch(r"(\d{1,2})(?:st|nd|rd|th)(?: of (?:the|this|next) month)?", t)
+    if day:  # "the first": the next time that day of the month comes round
+        n, y, mo = int(day.group(1)), now.year, now.month
+        for _ in range(13):
+            try:
+                cand = datetime(y, mo, n, 9, 0)
+            except ValueError:
+                cand = None
+            if cand and cand > now:
+                return cand
+            mo, y = (1, y + 1) if mo == 12 else (mo + 1, y)
+        return None
+    dt = dateparser.parse(t, settings=settings)
     if dt is None:
         return None
     if dt < now and (now - dt) < timedelta(days=1) and dt.date() == now.date():
         dt += timedelta(days=1)  # "at 5pm" said at 6pm means tomorrow
-    if not re.search(r"\d|noon|midnight|morning|afternoon|evening|tonight|night|minute|hour|now", t, re.I):
+    if not re.search(r"\d{1,2}(?::\d{2})?\s*[ap]\.?m|\d:\d|\bat \d|\d{1,2} o'?clock|noon|midnight|morning|afternoon|evening|"
+                     r"tonight|night|minute|hour|now", spoken + " " + t, re.I):
         dt = dt.replace(hour=9, minute=0, second=0, microsecond=0)  # a bare day ("tomorrow") gets a morning time
     return dt

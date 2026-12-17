@@ -228,8 +228,9 @@ class ToolRunner:
     def _bulk_guard(self, paths: List[str]) -> None:
         """Refuse to empty a whole top-level folder in one go, however the
         request was phrased ("trash everything in downloads"). Name a type
-        or specific files instead."""
-        if len(paths) < 3:
+        or specific files instead. Two files count: a nearly empty Desktop is still
+        the whole Desktop."""
+        if len(paths) < 2:
             return
         home = expand_path("~")
         by_parent: Dict[str, int] = {}
@@ -239,7 +240,7 @@ class ToolRunner:
         for folder in PROTECTED_FOLDERS:
             full = str(expand_path(folder))
             n = by_parent.get(full, 0)
-            if n < 3:
+            if n < 2:
                 continue
             try:
                 total = int(self.hands.list_folder(path=folder).get("count", 0))
