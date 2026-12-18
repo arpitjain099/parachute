@@ -122,7 +122,7 @@ While paused, commands from Handy are ignored (dictation is unaffected).
   "done": false,
   "ram_gb": 32, "recommended": "qwen3:8b",
   "handy": { "installed": true, "running": true, "version": "0.10.3", "connected": false,
-             "command_hotkey": "option+shift+space", "dictation_hotkey": "shift_left+space" },
+             "command_hotkey": "option_right", "dictation_hotkey": "shift_left+space" },
   "ollama": { "installed": true, "running": true },
   "brain": { "model": "qwen3:4b-instruct", "cloud": "" },
   "models": [ ...same as /api/state... ], "downloads": { ...same as /api/state... }

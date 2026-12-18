@@ -179,11 +179,22 @@ def test_configure_and_restore(handy_dir):
     s = json.loads(handy.SETTINGS.read_text())["settings"]
     assert s["other_setting"] == 42 and s["post_process_api_keys"]["openai"] == "sk-keep-me"
     assert any(p["prompt"] == "${output}" for p in s["post_process_prompts"])
+    assert s["bindings"]["transcribe_with_post_process"]["current_binding"] == "option_right"
+    assert s["bindings"]["transcribe"]["current_binding"] == "option+space"  # dictation untouched
     handy.configure(8765)  # idempotent: one prompt, two backups
     s = json.loads(handy.SETTINGS.read_text())["settings"]
     assert sum(p["id"] == handy.PROMPT_ID for p in s["post_process_prompts"]) == 1
     handy.restore()
     assert json.loads(handy.SETTINGS.read_text()) == SAMPLE_SETTINGS
+
+
+def test_configure_keeps_a_hotkey_the_user_chose(handy_dir):
+    custom = json.loads(json.dumps(SAMPLE_SETTINGS))
+    custom["settings"]["bindings"]["transcribe_with_post_process"]["current_binding"] = "ctrl+space"
+    handy.SETTINGS.write_text(json.dumps(custom))
+    handy.configure(8765)
+    s = json.loads(handy.SETTINGS.read_text())["settings"]
+    assert s["bindings"]["transcribe_with_post_process"]["current_binding"] == "ctrl+space"
 
 
 def test_configure_refuses_while_handy_runs(handy_dir, monkeypatch):

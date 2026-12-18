@@ -29,7 +29,7 @@ Prerequisite: [Handy](https://handy.computer) 0.10 or newer, opened once so it h
 | Key | What happens |
 | --- | --- |
 | Handy's normal hotkey | Dictation, exactly as before. |
-| Handy's post-processing hotkey (default Option+Shift+Space) | Command mode. Nothing is pasted; the result shows as a notification. |
+| Hold the right Option key (Handy's post-processing hotkey; setup sets it unless you picked your own) | Command mode. Nothing is pasted; the result shows as a notification. |
 
 Things to say:
 

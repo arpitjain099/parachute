@@ -10,7 +10,7 @@ Open-source, local-first voice commands for the Mac: dictation, quick commands (
 ./scripts/setup.sh        # guided: model, Handy, background server, permissions
 ```
 
-Then hold Handy's post-processing hotkey (default Option+Shift+Space) and say "open Calculator". Full guide, commands to try, and troubleshooting: [docs/POC.md](docs/POC.md).
+Then hold the right Option key and say "open Calculator". Full guide, commands to try, and troubleshooting: [docs/POC.md](docs/POC.md).
 
 No microphone handy? `./va say "open calculator"`, or add `--dry-run` to change nothing.
 

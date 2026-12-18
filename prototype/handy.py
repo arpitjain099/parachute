@@ -156,6 +156,10 @@ def dictation_hotkey() -> str:
         return ""
 
 
+OLD_COMMAND_HOTKEY = "option+shift+space"  # Handy's default
+COMMAND_HOTKEY = "option_right"
+
+
 def configure(port: int) -> str:
     """Point Handy at this server. Handy must not be running, because it keeps
     settings in memory and would overwrite the file."""
@@ -188,6 +192,11 @@ def configure(port: int) -> str:
     prompts[:] = [p for p in prompts if p.get("id") != PROMPT_ID]
     prompts.append({"id": PROMPT_ID, "name": PROMPT_NAME, "prompt": "${output}"})
     s["post_process_selected_prompt_id"] = PROMPT_ID
+    # One key to hold for commands. Right Option is almost never part of a shortcut, so it
+    # does not fire by accident. A hotkey the user picked themselves is left alone.
+    cmd = s.get("bindings", {}).get("transcribe_with_post_process")
+    if isinstance(cmd, dict) and cmd.get("current_binding") in (None, "", OLD_COMMAND_HOTKEY):
+        cmd["current_binding"] = COMMAND_HOTKEY
 
     tmp = SETTINGS.with_suffix(".tmp")
     tmp.write_text(json.dumps(data, indent=2))
