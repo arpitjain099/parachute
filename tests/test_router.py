@@ -212,3 +212,55 @@ def test_spoken_email_is_joined():
     from prototype.text import command_form
 
     assert "alex.kim@work.com" in command_form(normalize("don't forget that alex kim's email is alex dot kim at work dot com"))
+
+
+# A rule fires only when it understands the whole sentence. Each of these used to run part of
+# the request and drop the rest (a second step, a message body, a time, a target app, a second
+# file); now the rules step aside and the model reads it all.
+@pytest.mark.parametrize("text", [
+    pytest.param("message sarah saying hello on telegram", id="messaging-body-in-name"),
+    pytest.param("find my tax pdfs and move them to documents", id="file-search-tail"),
+    pytest.param("google best pizza near me and text it to sarah", id="web-search-tail"),
+    pytest.param("search for flights to tokyo in safari", id="web-search-in-browser"),
+    pytest.param("what's the weather in tokyo and text it to sarah", id="weather-place-tail"),
+    pytest.param("who is the ceo of apple and text the answer to sarah", id="general-question-tail"),
+    pytest.param("get the phone number for sarah and call her", id="contact-name-tail"),
+    pytest.param("remind me to buy milk tomorrow and add eggs to my shopping list", id="reminder-second-step"),
+    pytest.param("remind me to call mom at 5pm on whatsapp", id="reminder-unread-time"),
+    pytest.param("block off friday from 2 to 4 for deep work and turn on do not disturb", id="event-title-tail"),
+    pytest.param("remember john prefers morning meetings and schedule one for monday", id="event-title-pronoun"),
+    pytest.param("am i free tomorrow at 3 and if so add lunch with john", id="free-busy-tail"),
+    pytest.param("remember that sarah's birthday is march third and add it to my calendar", id="memory-value-tail"),
+    pytest.param("close the safari window", id="close-window-not-quit"),
+    pytest.param("look up how to make pancakes and add the ingredients to my reminders", id="write-needs-lookup"),
+    pytest.param("schedule a meeting with sarah tomorrow at 3 in google calendar", id="split-inside-phrase"),
+    pytest.param("quit slack and zoom", id="bare-app-borrows-verb"),
+    pytest.param("open safari and actually search for flights to tokyo", id="and-actually-not-correction"),
+    pytest.param("email sarah about the budget and add a meeting to my calendar", id="gmail-second-step"),
+    pytest.param("write to alex on slack saying the build is broken", id="gmail-other-app"),
+    pytest.param("email my resume and the cover letter to john", id="gmail-two-files"),
+    pytest.param("find the email from united and forward it to sarah", id="gmail-forward-not-file"),
+    pytest.param("move the pdfs in downloads to documents and then open finder", id="files-cleanup-dest-tail"),
+    pytest.param("move my resume and the cover letter to documents", id="files-two-named-files"),
+])
+def test_partial_matches_go_to_the_model(text):
+    res = agent_with(FakeBackend()).handle(text)
+    assert res.source == "llm" and res.action_calls == [], (res.source, res.action_calls)
+
+
+@pytest.mark.parametrize("text,tools", [
+    ("text yuki on telegram", ["lookup_contact", "open_app"]),
+    ("search for restaurants in paris", ["web_search"]),
+    ("remind me to call mom at 5pm", ["create_reminder"]),
+    ("remind me to call mom and dad", ["create_reminder"]),
+    ("am i free tomorrow at 3 pm", ["list_events"]),
+    ("close safari", ["quit_app"]),
+    ("open slack and zoom", ["open_app", "open_app"]),
+    ("check my calendar tomorrow and then remind me to prep at eight am", ["list_events", "create_reminder"]),
+    ("find my resume pdf and email it to john", ["search_files", "lookup_contact", "gmail_compose"]),
+    ("send my resume to john and tell him i'm interested", ["search_files", "lookup_contact", "gmail_compose"]),
+    ("delete my old resume", ["search_files", "trash_files"]),
+])
+def test_whole_commands_still_run_without_the_model(text, tools):
+    res = agent_with(FakeBackend()).handle(text)
+    assert res.source != "llm" and [c.tool for c in res.action_calls] == tools, (res.source, res.action_calls)

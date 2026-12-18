@@ -110,7 +110,8 @@ COMMAND_VERBS = (r"open|launch|start|quit|close|exit|kill|play|pause|resume|stop
                  r"turn|set|volume|go to|visit|search|google|look up|find|show|list|remind|email|reply|move|trash|"
                  r"delete|remember|forget|undo|what's|what is|cancel|never mind|nevermind")
 _VERB_START = re.compile(rf"^(?:{COMMAND_VERBS})\b")
-_CORRECTION = re.compile(r"\b(?:no wait|wait no|no no|i mean|actually|sorry(?! to bother)|scratch that|correction|"
+# "open safari and actually search for X" is two steps, not a correction of the first
+_CORRECTION = re.compile(r"\b(?:no wait|wait no|no no|i mean|(?<!and )(?<!then )actually|sorry(?! to bother)|scratch that|correction|"
                          r"no that's too (?:loud|quiet|much)|hang on|on second thought)\b")
 _POLITE_LEAD = re.compile(
     r"^(?:(?:hey|so|okay so|ok so|thank you|thanks|now|and|like|so like)\s+)*"

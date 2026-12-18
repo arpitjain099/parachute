@@ -54,6 +54,22 @@ KIND_BY_NOUN = {"pdf": "pdf", "screenshot": "image", "image": "image", "photo": 
                 "document": "document", "doc": "document"}
 
 
+# "... and text it to sarah", "... then open slack", "... and if so reply": a second request
+# after the part a rule understands. A rule that would fold it into a title, query, name or
+# value steps aside instead, so the model reads the whole sentence.
+CLAUSE_VERBS = ("add", "archive", "ask", "attach", "book", "buy", "call", "cancel", "cc", "check", "close", "copy", "create",
+                "delete", "do", "download", "e-?mail", "facetime", "find", "forward", "go", "google", "include", "invite",
+                "join", "launch", "let", "look", "make", "mark", "message", "move", "mute", "open", "order", "paste", "pause",
+                "play", "post", "print", "put", "quit", "read", "remember", "remind", "rename", "reply", "request", "save",
+                "say", "schedule", "search", "send", "set", "share", "should", "show", "sign", "start", "stop", "switch",
+                "take", "tell", "text", "trash", "turn", "type", "unmute", "unzip", "upload", "write", "zip")
+
+
+def has_extra_clause(s: str, skip: Tuple[str, ...] = ()) -> bool:
+    verbs = "|".join(v for v in CLAUSE_VERBS if v not in skip)
+    return bool(re.search(r"\b(?:and|then)(?: also| then)? (?:" + verbs + r")\b|\b(?:and )?if (?:so|not)\b", s))
+
+
 @dataclass
 class FastResult:
     calls: List[ToolCall] = field(default_factory=list)
@@ -87,6 +103,22 @@ def match_open(target: str, apps: AppIndex) -> Optional[ToolCall]:
     if t in WEB_APPS:
         return ToolCall("open_url", {"url": WEB_APPS[t]})
     return None
+
+
+def _names_app(query: str, apps: AppIndex) -> bool:
+    """'flights to tokyo in safari', 'laptops on amazon': the search was asked of a named app
+    or site, which a plain web search would drop."""
+    m = re.search(r"\b(?:in|on|using|with|via) (?:the )?([a-z0-9.' ]+?)(?: app| website| site)?$", query)
+    if not m:
+        return False
+    words = m.group(1).split()
+    for n in range(min(3, len(words)), 0, -1):
+        name = " ".join(words[-n:])
+        if name in ("google", "the web", "web", "internet", "online") or len(name) < 3:
+            continue
+        if name in WEB_APPS or DOMAIN.match(name) or apps.resolve(name, cutoff=0.95):
+            return True
+    return False
 
 
 def _volume(t: str) -> Optional[ToolCall]:
@@ -239,12 +271,17 @@ def _reminder(t: str, now: datetime) -> Optional[FastResult]:
         note = "Repeating reminders aren't supported yet, so I added one reminder."
     due = ""
     # Several commands in one breath are split by the agent, not read as one title.
-    if re.search(r"\s(?:and|then)(?: also| then)? (?:email|e-mail|open|quit|text|message|search|google|set|play|mute|remember|call)\b", rest):
+    if has_extra_clause(rest):
         return None
     due, rest = _split_due(rest, now)
     title = rest.strip()
     title = re.sub(r"^(?:to|that i need to|that i have to|i need to|i have to)\s+", "", title)
     if not title:
+        return None
+    # "call mom at 5pm on whatsapp", "the day before": a time was said but not read, so a
+    # reminder without it would be half the request.
+    if not due and re.search(r"\d|\b(?:today|tonight|tomorrow|morning|afternoon|evening|noon|midnight|o'clock|before|after"
+                             r"|later|minutes?|hours?|days?|weeks?|months?|on the (?:first|second|third)|" + _WEEKDAYS + r")\b", title):
         return None
     args = {"title": title[0].upper() + title[1:]}
     if due:
@@ -430,7 +467,8 @@ _CAL_LIST = [
     re.compile(r"what do i have(?: going on| on| planned| scheduled| on my calendar)? (?P<when>" + _DAY + r")"),
     re.compile(r"(?:do i have|have i got|are there) (?:any )?(?:meetings|events|appointments|calls|plans|anything)(?: on my calendar| scheduled| planned)?(?: (?P<when>" + _DAY + r"))?"),
     re.compile(r"what (?:meetings|events|appointments|calls) (?:do i have|have i got|are there)(?: (?P<when>" + _DAY + r"))?"),
-    re.compile(r"am i (?:free|busy|available)(?: (?P<when>" + _DAY + r"))?(?: (?:at|in the|around) .+| (?:morning|afternoon|evening|night))?"),
+    re.compile(r"am i (?:free|busy|available)(?: (?P<when>" + _DAY + r"))?"
+               r"(?: (?:at|in the|around)(?: (?!(?:and|then|but|if|so)\b)\S+)+| (?:morning|afternoon|evening|night))?"),
     re.compile(r"(?:when(?:'s| is)|what(?:'s| is)) my next (?P<next>meeting|event|appointment|call)"),
     # "when is the q3 budget review", "what time is my standup tomorrow"
     re.compile(r"(?P<lookahead>when(?:'s| is)|what time is) (?:the|my|our) [a-z0-9 '-]{0,30}?\b(?:meeting|review|call|sync|standup|stand up|interview|appointment"
@@ -493,6 +531,8 @@ def _calendar(t: str, raw: str, now: datetime) -> Optional[FastResult]:
         noun = m.groupdict().get("noun")
         if noun and not m.groupdict().get("called") and (not title or re.match(r"(?:with|about|re|at)\b", title)):
             title = (noun + " " + title).strip()  # "a meeting with sarah" keeps "meeting"
+        if has_extra_clause(title) or re.fullmatch(r"(?:it|one|that|this|them|those|something|another(?: one)?)", title):
+            return None  # "... for deep work and turn on do not disturb", "schedule one for monday": not a title
         title = re.sub(r"\b(with|and) ([a-z])", lambda x: x.group(1) + " " + x.group(2).upper(), title)
         if not title:
             return None
@@ -555,7 +595,7 @@ def match_single(t: str, apps: AppIndex, now: datetime, raw: str = "") -> Option
     # "what's the weather like in boston": a web search is the honest local answer.
     m = re.fullmatch(r"(?:what(?:'s| is)|how(?:'s| is)|check) the (?:weather|forecast)(?: like)?(?: (?:in|for|at) (?P<place>[a-z .'-]{2,40}?))?"
                      r"(?: (?P<when>today|tonight|tomorrow|this week(?:end)?))?", t)
-    if m:
+    if m and not re.search(r"\b(?:and|then|but|so|if)\b", m.group("place") or ""):  # "in tokyo and text it to sarah"
         q = "weather" + (f" in {m.group('place')}" if m.group("place") else "") + (f" {m.group('when')}" if m.group("when") else "")
         return FastResult([ToolCall("web_search", {"query": q})])
     # "is it going to rain tomorrow", "do i need an umbrella today", "how cold is it outside"
@@ -570,7 +610,8 @@ def match_single(t: str, apps: AppIndex, now: datetime, raw: str = "") -> Option
         return FastResult([ToolCall("list_reminders", {})])
 
     m = re.fullmatch(r"(?:find|look up|search for|look for|open a chat with|message|text) (.+?) (?:on|in) " + MESSAGING_APPS, t)
-    if m:
+    # "message sarah saying hello on telegram": a message body, not part of the name
+    if m and not re.search(r"\b(?:saying|say|that|about|and|then|tell|asking|to)\b", m.group(1)):
         app = apps.resolve(m.group(2))
         if app:
             return FastResult([ToolCall("lookup_contact", {"name": m.group(1).strip()}), ToolCall("open_app", {"name": app})])
@@ -579,7 +620,7 @@ def match_single(t: str, apps: AppIndex, now: datetime, raw: str = "") -> Option
     if m:
         return FastResult([ToolCall("lookup_contact", {"name": m.group(1).strip()})])
     m = re.fullmatch(r"(?:do i have|what(?:'s| is)|find|get(?: me)?) (?:an? |the )?(?:e-?mail(?: address)?|phone(?: number)?|number|contact(?: info| details)?) for (.+)", t)
-    if m:
+    if m and not has_extra_clause(m.group(1)):
         return FastResult([ToolCall("lookup_contact", {"name": m.group(1).strip()})])
 
     for fn in (_volume, _media):
@@ -611,12 +652,16 @@ def match_single(t: str, apps: AppIndex, now: datetime, raw: str = "") -> Option
          or re.fullmatch(r"(?:i'm|im|i am|we're|were|we are) (?:done|finished) with (.+?)(?: app)?,? (?:you can )?(?:shut it down|close it|quit it|kill it)(?: now)?", t))
     if m:
         target = _strip_article(m.group(1))
-        app = apps.resolve(target)
+        # "close the safari window": one window or tab, not the whole app
+        app = None if re.search(r"\b(?:windows?|tabs?)$", target) else apps.resolve(target)
         if app:
             return FastResult([ToolCall("quit_app", {"name": app})])
 
+    # "find my tax pdfs and move them to documents", "google X and text it to sarah": the search
+    # rules below would swallow the second request into the query.
+    extra = has_extra_clause(t)
     m = re.fullmatch(r"(?:find|search for|look for|locate) (?:all )?(?:the )?(?:files?|documents?|pdfs?) (?:named|called|with|about|containing|that mention) (.+?)(?: in (?:the|their) name)?", t)
-    if m:
+    if m and not extra:
         args = {"query": m.group(1).strip()}
         if "pdf" in t.split(" with ")[0]:
             args["kind"] = "pdf"
@@ -624,10 +669,10 @@ def match_single(t: str, apps: AppIndex, now: datetime, raw: str = "") -> Option
 
     # "where did i put my resume", "where did i save the tax pdf"
     m = re.fullmatch(r"where (?:did|do) i (?:put|save|leave|keep|download)(?: my| the)? (.+?)(?: file)?", t)
-    if m and len(m.group(1)) <= 40:
+    if m and len(m.group(1)) <= 40 and not extra:
         return FastResult([ToolCall("search_files", {"query": m.group(1).strip()})])
     m = re.fullmatch(r"(?:find|locate|where(?:'s| is| are)|search for|look for)(?: (?:my|the|all|all my|all the))?\s+(.+?)\s+" + FILE_NOUNS, t)
-    if m and len(m.group(1)) <= 40:
+    if m and len(m.group(1)) <= 40 and not extra:
         noun = m.group(2).rstrip("s") if m.group(2) != "slides" else "slides"
         args = {"query": m.group(1).strip()}
         kind = KIND_BY_NOUN.get(noun)
@@ -636,10 +681,11 @@ def match_single(t: str, apps: AppIndex, now: datetime, raw: str = "") -> Option
         return FastResult([ToolCall("search_files", args)])
 
     m = re.fullmatch(r"(?:google|search (?:the web|the internet|online|google|duckduckgo) for|search (?:the web|online|google) |web search(?: for)?|look up online|bing|search for)\s*(.+)", t)
-    if m and m.group(1).strip() and not re.search(r"\b(?:e-?mails?|inbox|gmail|contacts?)\b", t):
+    if m and m.group(1).strip() and not re.search(r"\b(?:e-?mails?|inbox|gmail|contacts?)\b", t) and not extra \
+            and not _names_app(m.group(1), apps):
         return FastResult([ToolCall("web_search", {"query": m.group(1).strip()})])
     m = re.fullmatch(r"look up ((?:how|what|why|where|when|who|which|the best|best|recipes?|directions|reviews)\b.+)", t)
-    if m:
+    if m and not extra and not _names_app(m.group(1), apps):
         return FastResult([ToolCall("web_search", {"query": m.group(1).strip()})])
 
     r = _reminder(t, now)
@@ -655,7 +701,7 @@ def match_single(t: str, apps: AppIndex, now: datetime, raw: str = "") -> Option
     m = (re.fullmatch(r"(?:(?:who|what|where|which)(?:'s| is| are| was| were)|who (?:won|wins|is winning|scored)|how (?:much|many|old|tall|far|long|big|high|deep|fast)"
                       r"(?: is| are| was| were| does| did| do)?) (?P<q>.+)", t)
          or re.fullmatch(r"look up (?P<q>(?:the|a|an) .+)", t))
-    if (m and (re.search(r"\b(?:the|a|an|of|in)\b", m.group("q")) or t.startswith("who won"))
+    if (m and not extra and (re.search(r"\b(?:the|a|an|of|in)\b", m.group("q")) or t.startswith("who won"))
             and not re.match(r"(?:the )?(?:latest|newest|last) (?:from|on|with) ", m.group("q"))
             and not re.search(r"\b(?:my|me|i|i'm|i've|you|your|this|that|it|we|our|us)\b", t)
             and not re.search(r"\b(?:e-?mail|phone|number|address|contact|reminders?|calendar|meeting|volume|time|date|day"
@@ -669,6 +715,25 @@ def match_single(t: str, apps: AppIndex, now: datetime, raw: str = "") -> Option
     return None
 
 
+# "look up how to make pancakes and add the ingredients to my reminders": a later step that writes
+# something after an earlier step that looks something up may need what was found, which no rule
+# can see. Those go to the model. ("check my calendar and remind me to prep" is a status check
+# followed by its own request, so listing calendar, reminders or folders is not counted.)
+FINDS = {"web_search", "lookup_contact", "search_files", "recall", "gmail_search"}
+WRITES = {"create_reminder", "create_event", "remember", "forget", "gmail_compose"}
+
+
+def needs_earlier_result(earlier: List[str], tools: List[str]) -> bool:
+    return any(t in FINDS for t in earlier) and any(t in WRITES for t in tools)
+
+
+def borrowed_verb(part: str, calls: List[ToolCall], earlier: List[str], apps: AppIndex) -> bool:
+    """'quit slack and zoom': a bare app name after another verb shares that verb; the
+    bare-name rule would open it instead."""
+    return (bool(earlier) and earlier[-1] != "open_app" and [c.tool for c in calls] == ["open_app"]
+            and 0 < len(part.split()) <= 2 and apps.resolve(part.strip(), cutoff=0.95) is not None)
+
+
 def match(text: str, apps: AppIndex, now: Optional[datetime] = None, raw: str = "") -> Optional[FastResult]:
     """text must already be normalized (text.normalize). raw is the original
     utterance, used only to keep the speaker's capitalization in remembered values."""
@@ -680,7 +745,7 @@ def match(text: str, apps: AppIndex, now: Optional[datetime] = None, raw: str = 
     # Tried first so "google X and open calendar" is not one long search.
     if MEMORY_START.match(t):
         # "remember X and remind me ...": two commands, which the agent splits and runs in order.
-        if re.search(r"\s(?:and|then)(?: also| then)? (?:remind me|open|e-?mail|quit|search|google|set|play|mute|text|go to)\b", t):
+        if has_extra_clause(t):
             return None
         return match_single(t, apps, now, raw)  # facts can contain "and"; never split them
     parts = re.split(r"\s+(?:and then|and also|then|and)\s+", t)
@@ -696,6 +761,9 @@ def match(text: str, apps: AppIndex, now: Optional[datetime] = None, raw: str = 
             if not r or r.cancel:
                 calls = []
                 break
+            if needs_earlier_result([c.tool for c in calls], [c.tool for c in r.calls]) \
+                    or borrowed_verb(p, r.calls, [c.tool for c in calls], apps):
+                return None
             calls.extend(r.calls)
             if r.note:
                 notes.append(r.note)
@@ -710,9 +778,15 @@ def match(text: str, apps: AppIndex, now: Optional[datetime] = None, raw: str = 
                                  r"set the volume|turn (?:it|the volume)|go to|google|remind me)\b)", t) if p]
     if 1 < len(parts) <= 3:
         calls = []
-        for p in parts:
+        for i, p in enumerate(parts):
+            # "schedule a meeting at 3 in | google calendar": a split inside a phrase
+            if i < len(parts) - 1 and re.search(r"\b(?:in|on|at|to|for|with|from|of|into|using|the|my|a|an)$", p.strip()):
+                return None
             r = match_single(p.strip(), apps, now, raw)
             if not r or r.cancel:
+                return None
+            if needs_earlier_result([c.tool for c in calls], [c.tool for c in r.calls]) \
+                    or borrowed_verb(p, r.calls, [c.tool for c in calls], apps):
                 return None
             calls.extend(r.calls)
         return FastResult(calls)

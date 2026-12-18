@@ -350,6 +350,7 @@ class Agent:
         if not 2 <= len(pieces) <= 4:
             return None
         read_untrusted = False
+        earlier: List[str] = []
         for i, piece in enumerate(pieces):
             form = command_form(piece) or piece
             # "open mail and search for X" means search inside Mail, not the web.
@@ -358,17 +359,24 @@ class Agent:
             fast = fast_intents.match(form, self.apps(), self.now(), raw=piece)
             if fast is not None and not fast.cancel:
                 tools = [c.tool for c in fast.calls]
+                if fast_intents.borrowed_verb(form, fast.calls, earlier, self.apps()):
+                    return None  # "quit slack and zoom"
             else:
                 g = gmail.parse(form) if gmail.triggers(form) else None
                 if g is None or g[0] == "none" or g[4] == "dropped":
                     return None
-                tools = ["gmail_search"]
+                tools = ["gmail_search"] + (["gmail_compose"] if g[0] in ("compose", "reply") else [])
             # After reading email, files or reminders, a memory change or a risky action
             # in the same breath is left to the model loop, whose taint rules apply.
             if read_untrusted and any(t in ("remember", "forget") or SPECS_BY_NAME.get(t, {}).get("risk") == "high"
                                       for t in tools):
                 return None
+            # "search for the conference dates, add them to my calendar": the later step needs what
+            # the earlier one finds, which only the model can carry over.
+            if fast_intents.needs_earlier_result(earlier, tools):
+                return None
             read_untrusted = read_untrusted or any(t in UNTRUSTED_TOOLS for t in tools)
+            earlier += ["gmail_compose"] if "gmail_compose" in tools else tools
         return pieces
 
     def _run_parts(self, parts: List[str], res: AgentRunResult) -> None:
