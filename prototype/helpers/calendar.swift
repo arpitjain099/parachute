@@ -6,7 +6,8 @@
 // evaluated as code.
 //
 //   va-calendar status       permission state, without asking
-//   va-calendar perm <calendar|reminders|contacts|finder>
+//   va-calendar perm <calendar|reminders|contacts|finder|accessibility>
+//   va-calendar ask-accessibility   macOS's Accessibility prompt for this app
 //       allowed, denied, undecided or restricted, without asking (for the setup screen)
 //   va-calendar list <start ISO> <end ISO>
 //       one JSON object per line: title, start, end, all_day, calendar, location
@@ -98,6 +99,8 @@ case "perm":  // never prompts
         case .denied: print("denied")
         default: print("allowed")
         }
+    case "accessibility":  // using other apps through their accessibility tree (mac-cua)
+        print(AXIsProcessTrusted() ? "allowed" : "undecided")
     case "finder":
         var addr = AEAddressDesc()
         let bid = "com.apple.finder"
@@ -143,6 +146,9 @@ case "add":
         fail("Couldn't save the event: \(error.localizedDescription)", 5)
     }
     print(event.calendar.title)
+case "ask-accessibility":  // shows macOS's own prompt, which opens the Accessibility list
+    let opts = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
+    print(AXIsProcessTrustedWithOptions(opts) ? "allowed" : "undecided")
 case "windows":
     let all = (CGWindowListCopyWindowInfo([.optionAll, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]) ?? []
     for w in all {

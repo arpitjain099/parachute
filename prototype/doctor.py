@@ -136,17 +136,25 @@ def _finder_probe() -> None:
 
 
 # One macOS prompt each, in the order the setup screen shows them. Every probe is read-only.
+def _app_control_probe() -> None:
+    from .tools_mac import calendar_run
+    if calendar_run(["ask-accessibility"], timeout=20).strip() != "allowed":
+        raise RuntimeError("Turn on Voice Agent in the Accessibility list macOS just opened, then come back.")
+
+
 PERMISSIONS: Dict[str, Any] = {
     "Contacts": lambda: osa.run("contacts", ["zzzz-voice-agent-probe"], timeout=60),
     "Reminders": lambda: osa.run("reminders_list", ["zzzz-voice-agent-probe"], timeout=90),
     "Calendar": _calendar_probe,
     "Finder": _finder_probe,
+    "App control": _app_control_probe,
     "Downloads": lambda: _peek(Path.home() / "Downloads"),
     "Desktop": lambda: _peek(Path.home() / "Desktop"),
     "Documents": lambda: _peek(Path.home() / "Documents"),
     "Notifications": lambda: osa.notify("Voice Agent can show notifications.", "Voice Agent"),
 }
-_SILENT = {"Calendar": "calendar", "Reminders": "reminders", "Contacts": "contacts", "Finder": "finder"}
+_SILENT = {"Calendar": "calendar", "Reminders": "reminders", "Contacts": "contacts", "Finder": "finder",
+           "App control": "accessibility"}
 
 
 def ask_permission(name: str) -> Tuple[bool, str]:
