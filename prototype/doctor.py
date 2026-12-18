@@ -130,32 +130,61 @@ def _calendar_probe() -> None:
     calendar_run(["list", now.isoformat(), (now + timedelta(minutes=1)).isoformat()], timeout=100)
 
 
-def warm_up_permissions() -> List[Tuple[str, str]]:
-    """Trigger each macOS permission prompt now, during setup, instead of in
-    the middle of a command. Every call is read-only."""
-    results = []
-    probes = [
-        ("Notifications", lambda: osa.notify("Voice Agent can show notifications.", "Voice Agent")),
-        ("Contacts", lambda: osa.run("contacts", ["zzzz-voice-agent-probe"], timeout=60)),
-        ("Reminders", lambda: osa.run("reminders_list", ["zzzz-voice-agent-probe"], timeout=90)),
-        ("Calendar", _calendar_probe),
-        ("Finder", lambda: subprocess.run(["osascript", "-e", 'tell application "Finder" to get name of startup disk'],
-                                          capture_output=True, text=True, timeout=60, check=True)),
-    ]
-    # Downloads, Desktop and Documents each have their own macOS prompt; listing a
-    # folder once (names only, nothing kept) asks now instead of mid-command.
-    for folder in ("Downloads", "Desktop", "Documents"):
-        if (Path.home() / folder).is_dir():
-            probes.append((folder, lambda f=folder: _peek(Path.home() / f)))
-    for name, fn in probes:
+def _finder_probe() -> None:
+    subprocess.run(["osascript", "-e", 'tell application "Finder" to get name of startup disk'],
+                   capture_output=True, text=True, timeout=60, check=True)
+
+
+# One macOS prompt each, in the order the setup screen shows them. Every probe is read-only.
+PERMISSIONS: Dict[str, Any] = {
+    "Contacts": lambda: osa.run("contacts", ["zzzz-voice-agent-probe"], timeout=60),
+    "Reminders": lambda: osa.run("reminders_list", ["zzzz-voice-agent-probe"], timeout=90),
+    "Calendar": _calendar_probe,
+    "Finder": _finder_probe,
+    "Downloads": lambda: _peek(Path.home() / "Downloads"),
+    "Desktop": lambda: _peek(Path.home() / "Desktop"),
+    "Documents": lambda: _peek(Path.home() / "Documents"),
+    "Notifications": lambda: osa.notify("Voice Agent can show notifications.", "Voice Agent"),
+}
+_SILENT = {"Calendar": "calendar", "Reminders": "reminders", "Contacts": "contacts", "Finder": "finder"}
+
+
+def ask_permission(name: str) -> Tuple[bool, str]:
+    """Trigger exactly one macOS prompt (or none, if it was already answered). (allowed, detail)."""
+    fn = PERMISSIONS.get(name)
+    if fn is None:
+        raise KeyError(name)
+    try:
+        fn()
+        return True, ""
+    except Exception as e:
+        msg = str(e)
+        if isinstance(e, subprocess.CalledProcessError):
+            msg = (e.stderr or "").strip()
+        return False, osa.explain(msg, -1743 if "-1743" in msg else None)
+
+
+def permission_status() -> Dict[str, str]:
+    """What is already decided, found without showing any prompt: allowed, denied or undecided.
+    Folders and notifications cannot be checked silently, so they are left out."""
+    from .tools_mac import calendar_run
+    out: Dict[str, str] = {}
+    for name, kind in _SILENT.items():
         try:
-            fn()
-            results.append((name, "allowed"))
-        except Exception as e:
-            msg = str(e)
-            if isinstance(e, subprocess.CalledProcessError):
-                msg = (e.stderr or "").strip()
-            results.append((name, "blocked: " + osa.explain(msg, -1743 if "-1743" in msg else None)))
+            out[name] = calendar_run(["perm", kind], timeout=20).strip() or "undecided"
+        except Exception:
+            continue
+    return out
+
+
+def warm_up_permissions() -> List[Tuple[str, str]]:
+    """Command-line setup: ask for each permission in turn (one prompt per step)."""
+    results = []
+    for name in PERMISSIONS:
+        if name in ("Downloads", "Desktop", "Documents") and not (Path.home() / name).is_dir():
+            continue
+        ok, detail = ask_permission(name)
+        results.append((name, "allowed" if ok else "blocked: " + detail))
     return results
 
 

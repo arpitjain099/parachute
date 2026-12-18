@@ -6,12 +6,16 @@
 // evaluated as code.
 //
 //   va-calendar status       permission state, without asking
+//   va-calendar perm <calendar|reminders|contacts|finder>
+//       allowed, denied, undecided or restricted, without asking (for the setup screen)
 //   va-calendar list <start ISO> <end ISO>
 //       one JSON object per line: title, start, end, all_day, calendar, location
 //   va-calendar add <title> <start ISO> <end ISO> <calendar name or ""> <all day 0|1>
 //       prints the calendar the event went into
 //
 // Exit codes: 0 ok, 2 usage, 3 no permission, 4 bad date, 5 save failed.
+import Contacts
+import CoreServices
 import EventKit
 import Foundation
 
@@ -66,6 +70,37 @@ case "status":  // never prompts: full, write, denied, restricted or undecided
     case .denied: print("denied")
     case .writeOnly: print("write")
     default: print("full")
+    }
+case "perm":  // never prompts
+    guard args.count == 3 else { fail("usage: va-calendar perm <calendar|reminders|contacts|finder>", 2) }
+    func ek(_ s: EKAuthorizationStatus) -> String {
+        switch s {
+        case .notDetermined: return "undecided"
+        case .restricted: return "restricted"
+        case .denied: return "denied"
+        case .writeOnly: return "undecided"  // write-only is not enough to read the calendar
+        default: return "allowed"
+        }
+    }
+    switch args[2] {
+    case "calendar": print(ek(EKEventStore.authorizationStatus(for: .event)))
+    case "reminders": print(ek(EKEventStore.authorizationStatus(for: .reminder)))
+    case "contacts":
+        switch CNContactStore.authorizationStatus(for: .contacts) {
+        case .notDetermined: print("undecided")
+        case .restricted: print("restricted")
+        case .denied: print("denied")
+        default: print("allowed")
+        }
+    case "finder":
+        var addr = AEAddressDesc()
+        let bid = "com.apple.finder"
+        _ = bid.withCString { AECreateDesc(typeApplicationBundleID, $0, bid.utf8.count, &addr) }
+        let st = AEDeterminePermissionToAutomateTarget(&addr, typeWildCard, typeWildCard, false)
+        AEDisposeDesc(&addr)
+        print(st == noErr ? "allowed" : st == OSStatus(errAEEventWouldRequireUserConsent) ? "undecided"
+              : st == OSStatus(errAEEventNotPermitted) ? "denied" : "undecided")
+    default: fail("unknown permission \(args[2])", 2)
     }
 case "list":
     guard args.count == 4 else { fail("usage: va-calendar list <start> <end>", 2) }

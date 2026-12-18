@@ -281,10 +281,15 @@ class SettingsAPI:
                 return 400, {"error": "unknown target"}
             subprocess.run(["/usr/bin/open", url], capture_output=True, timeout=15)
             return 200, {"ok": True}
-        if path == "/api/onboarding/permissions":
-            results = [{"name": n, "ok": st == "allowed", "detail": "" if st == "allowed" else st}
-                       for n, st in doctor.warm_up_permissions()]
-            return 200, {"ok": all(r["ok"] for r in results), "results": results}
+        if path == "/api/onboarding/permission":
+            # One button, one macOS prompt: only the permission that was clicked is asked for.
+            name = body.get("name")
+            if name not in doctor.PERMISSIONS:
+                return 400, {"error": "unknown permission"}
+            ok, detail = doctor.ask_permission(name)
+            return 200, {"name": name, "ok": ok, "detail": detail}
+        if path == "/api/onboarding/permission-status":
+            return 200, {"status": doctor.permission_status()}
         if path == "/api/onboarding/connect-handy":
             if not handy.installed():
                 return 409, {"error": "Handy isn't installed yet. Get it from handy.computer, open it once, then try again."}

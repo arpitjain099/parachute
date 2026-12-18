@@ -505,9 +505,15 @@ def cmd_setup(args: argparse.Namespace, cfg: Dict[str, Any]) -> int:
         print("  Start it yourself when testing: ./va serve")
 
     step("5/6 macOS permissions")
-    if ask("  Ask for Contacts, Reminders, Finder and notification access now (recommended, avoids prompts mid-command)?", True, y):
-        for name, status in doctor.warm_up_permissions():
-            print(f"  {name:<14} {status}")
+    print("  Each one shows a single macOS prompt. Allow only what you want.")
+    known = doctor.permission_status()
+    for name in doctor.PERMISSIONS:
+        if known.get(name) == "allowed":
+            print(f"  {name:<14} already allowed")
+            continue
+        if ask(f"  Ask for {name} access now?", name != "Notifications", y):
+            ok, detail = doctor.ask_permission(name)
+            print(f"  {name:<14} " + ("allowed" if ok else "blocked: " + detail))
 
     step("6/6 Check")
     worst = doctor.print_checks(doctor.run_checks(cfg))

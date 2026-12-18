@@ -66,7 +66,7 @@
 <script>
 const STEPS = 6;                 /* 0 welcome, 1 checks, 2 permissions, 3 brain, 4 try it, 5 done */
 let step = 0, ob = null, loadErr = "";
-let perm = { results: {}, busy: false, err: "" };
+let perm = { results: {}, busy: "", err: "", loaded: false };
 let handyMsg = "", handyBusy = false, openErr = "";
 let pick = "", brainErr = "", brainBusy = false, pulling = "";
 let tried = { found: "", sample: null, busy: false, err: "" }, baseIds = null;
@@ -138,14 +138,16 @@ function vChecks() {
 }
 
 function vPerms() {
-  const r = perm.results;
+  if (!perm.loaded) loadPermStatus();  // also when the page opens straight on this step
+  const r = perm.results, asking = perm.busy;
+  // name, icon, why, settings pane. Each Allow button asks macOS for that one permission only.
   const mac = [
-    ["Contacts", "person", 'So "email Sarah" finds the right Sarah.', "contacts"],
-    ["Reminders", "clock", "So I can set reminders, after asking you.", "reminders"],
-    ["Calendar", "calendar", "So \u201cwhat's on my calendar tomorrow\u201d works. I add events only after asking you.", "calendars"],
-    ["Finder", "file", "So I can find, move and trash files, after asking you.", "automation"],
-    ["Your folders", "file", "Downloads, Desktop and Documents, so \u201copen the newest screenshot\u201d works. Each folder asks once.", "files"],
+    ["Contacts", "person", 'So \u201cemail Sarah\u201d finds the right Sarah.', "contacts"],
+    ["Reminders", "clock", "So I can read and set reminders. I ask you before adding one.", "reminders"],
+    ["Calendar", "calendar", "So \u201cwhat's on my calendar tomorrow\u201d works. I ask you before adding events.", "calendars"],
+    ["Finder", "file", "So I can move and trash files. I ask you first, and you can undo.", "automation"],
   ];
+  const folders = ["Downloads", "Desktop", "Documents"];
   const handy = [
     ["Microphone", "mic", "Handy needs it to hear you. If dictation already works, this is done.", "microphone"],
     ["Accessibility", "access", "Lets the hotkey work in every app and paste text.", "accessibility"],
@@ -153,18 +155,30 @@ function vPerms() {
   const hRow = ([n, ic, why, t]) => `<div class="prow"><span class="iconbox">${icon(ic, 20)}</span>
     <div class="main"><div class="nm">${n}<span class="tag">HANDY</span></div><div class="why">${why}</div></div>
     <button class="btn" data-a="open" data-t="${t}">Open Settings</button></div>`;
+  const allowBtn = (n, label) => `<button class="btn${label ? " btn-sm" : ""}" data-a="perm" data-n="${n}" ${asking ? "disabled" : ""}>${asking === n ? "Asking..." : (label || "Allow")}</button>`;
   const mRow = ([n, ic, why, t]) => {
-    const x = r[n.toLowerCase()];
-    let state = "", act = `<button class="btn" data-a="perm" ${perm.busy ? "disabled" : ""}>${perm.busy ? "Asking..." : "Allow"}</button>`, w = why, bad = false;
+    const x = r[n];
+    let state = "", act = allowBtn(n), w = esc(why), bad = false;
     if (x && x.ok) { state = tick("Allowed"); act = ""; }
-    else if (x) { w = esc(x.detail || "macOS said no.") + " You can allow it in System Settings."; bad = true; act = `<button class="btn" data-a="open" data-t="${t}">Open Settings</button>`; }
+    else if (x) { w = esc(x.detail || "macOS said no.") + " You can turn it on in System Settings."; bad = true;
+                  act = `<button class="btn" data-a="open" data-t="${t}">Open Settings</button>`; }
     return `<div class="prow"><span class="iconbox ${x && x.ok ? "mint" : ""}">${icon(ic, 20)}</span>
-    <div class="main"><div class="nm">${n}<span class="tag">macOS ASKS</span></div><div class="why${bad ? " err" : ""}">${bad ? w : esc(w)}</div></div>${state}${act}</div>`;
+    <div class="main"><div class="nm">${n}</div><div class="why${bad ? " err" : ""}">${w}</div></div>${state}${act}</div>`;
   };
-  const body = `<div class="rows">${handy.map(hRow).join("")}${mac.map(mRow).join("")}</div>
+  // Folders: macOS asks once per folder, so there is one small button per folder.
+  const fState = folders.map((f) => r[f]);
+  const fAllOk = fState.every((x) => x && x.ok);
+  const fBad = folders.filter((f) => r[f] && !r[f].ok);
+  const fBtns = folders.map((f) => r[f] && r[f].ok ? `<span class="chip mint">${f}</span>`
+    : r[f] ? `<button class="btn btn-sm" data-a="open" data-t="files">${f}: Open Settings</button>` : allowBtn(f, "Allow " + f)).join(" ");
+  const fRow = `<div class="prow"><span class="iconbox ${fAllOk ? "mint" : ""}">${icon("file", 20)}</span>
+    <div class="main"><div class="nm">Your folders</div>
+    <div class="why${fBad.length ? " err" : ""}">${fBad.length ? esc(fBad.join(", ")) + " blocked. You can turn it on in System Settings." : "So \u201copen the newest screenshot\u201d works. Allow only the folders you want."}</div>
+    <div class="row-btns">${fBtns}</div></div>${fAllOk ? tick("Allowed") : ""}</div>`;
+  const body = `<div class="rows">${handy.map(hRow).join("")}${mac.map(mRow).join("")}${fRow}</div>
     ${perm.err ? `<div class="msgline err" role="alert">${esc(perm.err)}</div>` : ""}
     ${openErr ? `<div class="msgline err" role="alert">${esc(openErr)}</div>` : ""}`;
-  return frame("A few permissions", "macOS asks you for each one. I only use them when you ask me to, and I check with you before changing anything.", body, backBtn,
+  return frame("A few permissions", "Each button asks macOS for one thing. Allow only what you want; you can change any of it later in Settings.", body, backBtn,
     `<button class="btn btn-text" data-a="next">Skip for now</button>${nextBtn("Continue")}`);
 }
 
@@ -239,6 +253,7 @@ function render() {
 }
 function go(n) {
   step = Math.max(0, Math.min(STEPS - 1, n)); openErr = "";
+  if (step === 2 && !perm.loaded) loadPermStatus();
   if (step === 4) { baseIds = null; tried = { found: "", sample: null, busy: false, err: "" }; snapshotActivity(); }
   render();
   const p = $('[data-k="primary"]'); if (p) p.focus();
@@ -249,11 +264,24 @@ async function snapshotActivity() {
   try { const a = await api("/api/activity"); baseIds = new Set((a.items || []).map((i) => i.id)); } catch (e) { baseIds = new Set(); }
 }
 
+/* What macOS already decided, read without showing any prompt. */
+async function loadPermStatus() {
+  perm.loaded = true;
+  try {
+    const r = await api("/api/onboarding/permission-status", {});
+    Object.entries(r.status || {}).forEach(([n, st]) => {
+      if (st === "allowed") perm.results[n] = { ok: true, detail: "" };
+      else if (st === "denied") perm.results[n] = { ok: false, detail: "Turned off in System Settings." };
+    });
+  } catch (e) { /* the buttons still work */ }
+  if (step === 2) render();
+}
+
 const actions = {
   next: () => go(step + 1),
   back: () => go(step - 1),
   reload: async () => { await loadOb(); render(); },
-  restart: () => { perm = { results: {}, busy: false, err: "" }; handyMsg = ""; go(0); },
+  restart: () => { perm = { results: {}, busy: "", err: "", loaded: false }; handyMsg = ""; go(0); },
   async open(el) {
     openErr = "";
     try { await api("/api/onboarding/open", { target: el.dataset.t }); } catch (e) { openErr = e.message; }
@@ -265,18 +293,16 @@ const actions = {
     catch (e) { handyMsg = "!" + e.message; }
     handyBusy = false; await loadOb(); render();
   },
-  async perm() {
-    perm.busy = true; perm.err = ""; render();
+  async perm(el) {
+    const name = el.dataset.n;
+    if (!name || perm.busy) return;
+    perm.busy = name; perm.err = ""; render();
     try {
-      const r = await api("/api/onboarding/permissions", {});
-      (r.results || []).forEach((x) => { perm.results[String(x.name || "").toLowerCase()] = x; });
-      const folders = (r.results || []).filter((x) => ["Downloads", "Desktop", "Documents"].includes(x.name));
-      if (folders.length) {
-        const bad = folders.filter((x) => !x.ok);
-        perm.results["your folders"] = bad.length ? { ok: false, detail: bad.map((x) => x.name).join(", ") + " blocked." } : { ok: true };
-      }
+      const x = await api("/api/onboarding/permission", { name });
+      perm.results[name] = { ok: !!x.ok, detail: x.detail || "" };
     } catch (e) { perm.err = e.message; }
-    perm.busy = false; render();
+    perm.busy = ""; render();
+    const nextBtn = $('[data-a="perm"]'); if (nextBtn) nextBtn.focus();
   },
   pick(el) { pick = el.dataset.tag; brainErr = ""; render(); const c = $(`[data-tag="${CSS.escape(pick)}"]`); if (c) c.focus(); },
   async usebrain() {

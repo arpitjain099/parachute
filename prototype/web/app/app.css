@@ -152,3 +152,4 @@ textarea.input { height: auto; padding: 10px 14px; line-height: 1.5; resize: ver
 /* Frameless app windows: transparent corners, rounded card. */
 html.floating { background: transparent !important; }
 html.floating body { border-radius: 14px; overflow: hidden; height: 100vh; box-sizing: border-box; border: 1px solid var(--line); }
+.row-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }

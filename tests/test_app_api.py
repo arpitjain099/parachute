@@ -243,3 +243,28 @@ def test_onboarding_shows_handy_connected_once_it_is(server, monkeypatch):
     assert status == 200 and body["handy"]["connected"] is True
     monkeypatch.setattr(handy, "hook_status", lambda: "missing")
     assert call(port, "/api/onboarding")[1]["handy"]["connected"] is False
+
+
+def test_each_allow_button_asks_for_one_permission_only(server, monkeypatch):
+    # Regression: every "Allow" button used to fire every macOS prompt at once.
+    from prototype import doctor
+    port, _ = server
+    asked = []
+    fake = {n: (lambda n=n: asked.append(n)) for n in ("Contacts", "Reminders", "Calendar", "Finder", "Downloads")}
+    monkeypatch.setattr(doctor, "PERMISSIONS", fake)
+    status, body = call(port, "/api/onboarding/permission", {"name": "Contacts"})
+    assert status == 200 and body == {"name": "Contacts", "ok": True, "detail": ""}
+    assert asked == ["Contacts"]
+    call(port, "/api/onboarding/permission", {"name": "Downloads"})
+    assert asked == ["Contacts", "Downloads"]
+    assert call(port, "/api/onboarding/permission", {"name": "Everything"})[0] == 400
+    assert call(port, "/api/onboarding/permissions", {})[0] == 404  # the old ask-for-all endpoint is gone
+
+
+def test_permission_status_never_prompts(server, monkeypatch):
+    from prototype import doctor
+    port, _ = server
+    monkeypatch.setattr(doctor, "PERMISSIONS", {"Contacts": lambda: (_ for _ in ()).throw(AssertionError("prompted"))})
+    monkeypatch.setattr(doctor, "permission_status", lambda: {"Contacts": "allowed", "Calendar": "undecided"})
+    status, body = call(port, "/api/onboarding/permission-status", {})
+    assert status == 200 and body["status"]["Contacts"] == "allowed"
