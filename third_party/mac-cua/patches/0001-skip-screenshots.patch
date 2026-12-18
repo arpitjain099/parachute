@@ -1,0 +1,23 @@
+diff --git a/app/session.py b/app/session.py
+index a046bde..5f38543 100644
+--- a/app/session.py
++++ b/app/session.py
+@@ -1,5 +1,7 @@
+ from __future__ import annotations
+ 
++import os
++
+ import logging
+ import time
+ from dataclasses import dataclass, field
+@@ -2338,7 +2340,9 @@ class SessionManager:
+ 
+         graph_kind = GraphKind.PERSISTENT
+         root_ref = t.ax_window
+-        capture_screenshot = True
++        # Voice Agent change: MAC_CUA_SCREENSHOTS=0 skips the screenshot for text-only models
++        # (a failing capture otherwise retries for about 30 s per read).
++        capture_screenshot = os.environ.get("MAC_CUA_SCREENSHOTS", "1") != "0"
+         include_menu_bar = True
+         transient_kind: str | None = None
+ 

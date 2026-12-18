@@ -72,3 +72,39 @@ def test_elements_by_name():
     from prototype.tools import ToolError
     with pytest.raises(ToolError):
         r({"app": "Chat", "element": "Archive"}, STATE)
+
+
+def _exe(path):
+    path.write_text("#!/bin/sh\n")
+    path.chmod(0o755)
+    return path
+
+
+def test_mac_cua_from_a_checkout_or_a_binary(tmp_path, monkeypatch):
+    monkeypatch.delenv("VA_MAC_CUA", raising=False)
+    (tmp_path / "cua" / ".venv" / "bin").mkdir(parents=True)
+    _exe(tmp_path / "cua" / ".venv" / "bin" / "python")
+    (tmp_path / "cua" / "main.py").write_text("")
+    assert ui_control.find_mac_cua({"ui": {"mac_cua": str(tmp_path / "cua")}}) == [
+        str(tmp_path / "cua" / ".venv" / "bin" / "python"), str(tmp_path / "cua" / "main.py")]
+    binary = _exe(tmp_path / "va-mac-cua")
+    monkeypatch.setenv("VA_MAC_CUA", str(binary))
+    assert ui_control.find_mac_cua({}) == [str(binary)]
+    assert ui_control.find_mac_cua({"ui": {"mac_cua": str(tmp_path / "nothing")}}) == [str(binary)]
+
+
+def test_the_app_finds_mac_cua_next_to_the_frozen_server(tmp_path, monkeypatch):
+    monkeypatch.delenv("VA_MAC_CUA", raising=False)
+    server = _exe(tmp_path / "voice-agent-server")
+    monkeypatch.setattr(ui_control.sys, "frozen", True, raising=False)
+    monkeypatch.setattr(ui_control.sys, "executable", str(server))
+    monkeypatch.setattr(ui_control, "REPO", tmp_path / "no-repo")
+    assert ui_control.find_mac_cua({}) is None
+    binary = _exe(tmp_path / "va-mac-cua")
+    assert ui_control.find_mac_cua({}) == [str(binary.resolve())]
+
+
+def test_mac_cua_runs_text_only_and_as_its_own_program(monkeypatch):
+    monkeypatch.setenv("_PYI_PARENT_PROCESS_LEVEL", "1")
+    env = ui_control._child_env()
+    assert env["MAC_CUA_SCREENSHOTS"] == "0" and env["PYINSTALLER_RESET_ENVIRONMENT"] == "1"

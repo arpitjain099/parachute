@@ -17,6 +17,7 @@ import os
 import re
 import select
 import subprocess
+import sys
 import threading
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -85,12 +86,45 @@ RISKY = re.compile(
 RISKY_KEYS = re.compile(r"^(?:return|enter|kp_enter)$|(?:cmd|command|super|ctrl)\+(?:shift\+)?(?:delete|backspace|q|w|return|enter)$", re.I)
 
 
-def find_mac_cua(cfg: Dict[str, Any]) -> Optional[Path]:
-    """mac-cua's folder: config ui.mac_cua, else $VA_MAC_CUA, else the copy under references/."""
-    for p in (cfg.get("ui", {}).get("mac_cua"), os.environ.get("VA_MAC_CUA"), REPO / "references" / "mac-cua"):
-        if p and (Path(p) / "main.py").exists() and (Path(p) / ".venv" / "bin" / "python").exists():
-            return Path(p)
+BUNDLED = "va-mac-cua"  # the frozen mac-cua that app/build-mac-cua.sh makes and the app ships
+
+
+def find_mac_cua(cfg: Dict[str, Any]) -> Optional[List[str]]:
+    """The command that starts mac-cua: config ui.mac_cua, else $VA_MAC_CUA, else the
+    va-mac-cua binary the app ships next to the frozen server, else the copy under
+    references/. A configured path may be a checkout (main.py and .venv) or a binary."""
+    for p in (cfg.get("ui", {}).get("mac_cua"), os.environ.get("VA_MAC_CUA"), _bundled(), REPO / "references" / "mac-cua"):
+        argv = _launcher(p)
+        if argv:
+            return argv
     return None
+
+
+def _bundled() -> Optional[Path]:
+    """In Voice Agent.app the server and va-mac-cua both sit in Contents/MacOS. The server is
+    a one-file PyInstaller binary: sys.executable is that file, sys._MEIPASS a temp folder."""
+    if not getattr(sys, "frozen", False):
+        return None
+    return Path(sys.executable).resolve().parent / BUNDLED
+
+
+def _launcher(p: Any) -> Optional[List[str]]:
+    if not p:
+        return None
+    p = Path(p).expanduser()
+    if (p / "main.py").is_file() and (p / ".venv" / "bin" / "python").exists():
+        return [str(p / ".venv" / "bin" / "python"), str(p / "main.py")]
+    if p.is_file() and os.access(p, os.X_OK):
+        return [str(p)]
+    return None
+
+
+def _child_env() -> Dict[str, str]:
+    # The local model reads text only, so mac-cua skips screenshots
+    # (third_party/mac-cua/patches/0001-skip-screenshots.patch). PYINSTALLER_RESET_ENVIRONMENT
+    # makes a frozen va-mac-cua start as its own program rather than as a child of the frozen
+    # server, whose bootloader variables it would otherwise inherit.
+    return dict(os.environ, MAC_CUA_SCREENSHOTS="0", PYINSTALLER_RESET_ENVIRONMENT="1")
 
 
 class McpStdio:
@@ -100,7 +134,7 @@ class McpStdio:
         LOG_DIR.mkdir(parents=True, exist_ok=True)
         self._err = (LOG_DIR / "mac-cua.log").open("a")
         self.p = subprocess.Popen(argv, cwd=str(cwd), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                  stderr=self._err, text=True, bufsize=1)
+                                  stderr=self._err, text=True, bufsize=1, env=_child_env())
         self._id = 0
         self._lock = threading.Lock()
         self.request("initialize", {"protocolVersion": "2025-06-18", "capabilities": {},
@@ -153,14 +187,14 @@ class McpStdio:
 class UiBridge:
     """Starts mac-cua on first use, restarts it if it died, remembers each app's last state."""
 
-    def __init__(self, root: Path):
-        self.root = root
+    def __init__(self, argv: List[str]):
+        self.argv = argv  # from find_mac_cua
         self._client: Optional[McpStdio] = None
         self.last_state: Dict[str, str] = {}
 
     def _get(self) -> McpStdio:
         if self._client is None or not self._client.alive():
-            self._client = McpStdio([str(self.root / ".venv" / "bin" / "python"), str(self.root / "main.py")], self.root)
+            self._client = McpStdio(self.argv, Path(self.argv[-1]).parent)
         return self._client
 
     def call(self, tool: str, args: Dict[str, Any]) -> str:
