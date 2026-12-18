@@ -10,6 +10,10 @@
   <string>Voice Agent looks up people you mention, like "email Sarah".</string>
   <key>NSRemindersUsageDescription</key>
   <string>Voice Agent creates and reads reminders when you ask.</string>
+  <key>NSCalendarsFullAccessUsageDescription</key>
+  <string>Voice Agent reads your calendar when you ask what is on it, and adds events only after you confirm.</string>
+  <key>NSCalendarsUsageDescription</key>
+  <string>Voice Agent reads your calendar when you ask what is on it, and adds events only after you confirm.</string>
   <key>NSAppTransportSecurity</key>
   <dict>
     <key>NSAllowsLocalNetworking</key>

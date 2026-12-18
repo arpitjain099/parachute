@@ -74,6 +74,16 @@ _SECRET_NAME = re.compile(r"(?:^id_(?:rsa|dsa|ecdsa|ed25519)|\.(?:pem|key|p12|pf
 _PRIVATE_DIRS = {"Library", ".ssh", ".gnupg", ".aws", ".config", ".kube", ".docker", ".password-store", "Keychains"}
 
 
+def _when(iso: str) -> str:
+    """'2026-12-18T15:00' -> 'Fri Dec 18, 3:00 PM'; anything else as given."""
+    from datetime import datetime
+    try:
+        d = datetime.fromisoformat(str(iso))
+    except ValueError:
+        return str(iso)
+    return d.strftime("%a %b %d, %I:%M %p").replace(" 0", " ")
+
+
 def attachment_problem(path: str) -> Optional[str]:
     """Why a file must not leave the Mac as an attachment, or None. Pure policy on
     the path; the hands also check the file itself (exists, size, symlinks)."""
@@ -241,6 +251,14 @@ def describe(call: ToolCall, preview: Optional[List[str]] = None) -> str:
         due = f"\nDue: {a['due']}" if a.get("due") else ""
         lst = f"\nList: {a['list']}" if a.get("list") else ""
         return f"Add reminder: {a.get('title')}{due}{lst}"
+    if t == "create_event":
+        when = "all day " + str(a.get("start", ""))[:10] if a.get("all_day") else _when(a.get("start", ""))
+        end = ""
+        if a.get("end") and not a.get("all_day"):
+            same_day = str(a["end"])[:10] == str(a.get("start", ""))[:10]
+            end = " to " + (_when(a["end"]).split(", ")[-1] if same_day else _when(a["end"]))
+        cal = f"\nCalendar: {a['calendar']}" if a.get("calendar") else ""
+        return f"Add event: {a.get('title')}\nWhen: {when}{end}{cal}"
     if t == "undo_last":
         return "Undo the last file action"
     if t == "gmail_compose" and a.get("attachments"):

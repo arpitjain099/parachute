@@ -195,6 +195,35 @@ TOOL_SPECS: List[ToolSpec] = [
         },
     },
     {
+        "name": "list_events",
+        "risk": "read",
+        "description": "Read Apple Calendar events for a day or a range.",
+        "schema": {
+            "type": "object",
+            "properties": {
+                "when": {"type": "string", "description": "today, tomorrow, friday, this week, next week, or a date like 2026-12-18"},
+                "days": {"type": "integer", "description": "how many days from 'when', default 1"},
+                "next_only": {"type": "boolean", "description": "only the next event that has not started yet"},
+            },
+        },
+    },
+    {
+        "name": "create_event",
+        "risk": "high",
+        "description": "Add an event to Apple Calendar. Use it for meetings, appointments and plans at a time; use create_reminder for tasks.",
+        "schema": {
+            "type": "object",
+            "properties": {
+                "title": {"type": "string"},
+                "start": {"type": "string", "description": "ISO time like 2026-12-18T15:00, or a date for an all-day event"},
+                "end": {"type": "string", "description": "ISO end time, or empty for one hour"},
+                "all_day": {"type": "boolean"},
+                "calendar": {"type": "string"},
+            },
+            "required": ["title", "start"],
+        },
+    },
+    {
         "name": "list_reminders",
         "risk": "read",
         "description": "Read open reminders, optionally from one list.",
@@ -268,7 +297,7 @@ PSEUDO_SPECS: List[ToolSpec] = [
 # Tools whose results carry text an outsider controls (email, file names,
 # reminders). Once one has run, the agent loop treats the context as tainted and
 # refuses tools that change memory.
-UNTRUSTED_TOOLS = {"gmail_search", "list_reminders", "list_folder", "search_files", "finder_selection"}
+UNTRUSTED_TOOLS = {"gmail_search", "list_reminders", "list_folder", "search_files", "finder_selection", "list_events"}
 TAINT_BLOCKED = {"remember", "forget"}
 
 PSEUDO_TOOLS = {s["name"] for s in PSEUDO_SPECS}

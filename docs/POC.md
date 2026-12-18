@@ -40,6 +40,7 @@ Things to say:
 - "email John about moving Friday's meeting" (opens a filled-in Gmail draft; you press Send)
 - "reply to Sarah's email about the budget", "search my email for the flight confirmation"
 - "remind me to call mom at 5pm", "what's on my reminders"
+- "what's on my calendar tomorrow", "am I free Friday", "what's my next meeting", "add lunch with John to my calendar tomorrow at noon", "block off Friday from 2 to 4 for deep work" (adding asks first)
 - "list old files in downloads", "move my screenshots to a folder called screenshots", "trash the old installers in downloads", then "undo"
 - "open the most recent screenshot in my downloads", "open the oldest file on my desktop", "open my resume", "pull up the budget spreadsheet"
 - "reply to Sarah saying thanks", "write back to John and tell him Friday works" (replies on top of their latest email)
@@ -188,4 +189,5 @@ The gate is 85% on the command set with Qwen3 4B. Reports land in `tests/results
 - Selected text is not passed to the model yet (needs the Accessibility helper from Phase 2).
 - Gmail reading depends on Gmail's page layout; the selectors live in one file, `prototype/skills/gmail_rows.js`.
 - Repeating reminders are created once, with a note saying so.
+- Calendar uses a small EventKit helper (`prototype/helpers/calendar.swift`), because AppleScript misses repeating events. The Mac app ships it built; a source checkout builds it once on first use, which needs the Xcode command line tools (`xcode-select --install`). Repeating events are read but not created. "Book ..." is not treated as a calendar request, since booking means buying.
 - Confirmation is by click or keyboard (Return confirms, Escape cancels); spoken "yes" comes with the Phase 1 confirmation card.

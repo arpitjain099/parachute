@@ -419,6 +419,27 @@ def _fmt_output(r: ToolExecutionResult) -> str:
         if not rs:
             return "No open reminders."
         return f"{len(rs)} reminder(s): " + "; ".join(x["title"] for x in rs[:4]) + ("…" if len(rs) > 4 else "")
+    if t == "list_events":
+        es = out.get("events", [])
+        if not es:
+            return "Nothing on your calendar then." if r.args.get("next_only") is not True else "Nothing coming up this week."
+        if r.args.get("next_only"):
+            e = es[0]
+            try:
+                at = datetime.fromisoformat(str(e.get("start"))).strftime("%a %I:%M %p").replace(" 0", " ")
+            except ValueError:
+                at = ""
+            return f"Next: {e.get('title', '')} {at}".strip() + (f" ({e['location']})" if e.get("location") else "")
+        one_day = len({str(e.get("start", ""))[:10] for e in es}) == 1
+        def when(e: Dict[str, Any]) -> str:
+            if e.get("all_day"):
+                return "all day"
+            try:
+                d = datetime.fromisoformat(str(e.get("start")))
+            except ValueError:
+                return ""
+            return d.strftime("%I:%M %p" if one_day else "%a %I:%M %p").lstrip("0").replace(" 0", " ")
+        return f"{len(es)} event(s): " + "; ".join(f"{when(e)} {e.get('title', '')}".strip() for e in es[:5]) + ("…" if len(es) > 5 else "")
     if t == "gmail_search":
         rows = out.get("results", [])
         return f"{len(rows)} email(s) found." if rows else (out.get("note") or "No emails found.")

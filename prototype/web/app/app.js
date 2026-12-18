@@ -63,6 +63,7 @@ const ICONS = {
   bulb: "M12 3a6 6 0 0 0-6 6c0 2.2 1.2 3.6 2.4 4.7.8.8 1.1 1.4 1.1 2.3h5c0-.9.3-1.5 1.1-2.3C16.8 12.6 18 11.2 18 9a6 6 0 0 0-6-6zM10 20h4",
   mail: "M4 6h16v12H4zM4 7l8 6 8-6",
   clock: "M12 7v5l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z",
+  calendar: "M4 6h16v14H4zM4 10h16M8 3v5M16 3v5",
   file: "M6 3h8l4 4v14H6zM14 3v4h4",
   search: "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4",
   app: "M4 5h16v11H4zM9 20h6M12 16v4",
@@ -84,7 +85,7 @@ function icon(name, size, sw, extra) {
 }
 /* Which icon and tone an activity item gets. */
 const ACTIVITY_LOOK = {
-  files: ["trash", "amber"], memory: ["bulb", "mint"], mail: ["mail", "blue"], reminder: ["clock", "blue"],
+  files: ["trash", "amber"], memory: ["bulb", "mint"], mail: ["mail", "blue"], reminder: ["clock", "blue"], calendar: ["calendar", "blue"],
   app: ["check", ""], search: ["search", ""], other: ["check", ""], error: ["alert", "amber"],
 };
 

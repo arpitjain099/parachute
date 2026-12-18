@@ -175,6 +175,32 @@ class FakeHands(MemoryToolsMixin):
         names = ", ".join(a.rsplit("/", 1)[-1] for a in att)
         return f"Draft to {to} is open" + (f" with {names} attached." if att else ".")
 
+    def list_events(self, when: str = "today", days: int = 1, next_only: bool = False) -> Dict[str, Any]:
+        from datetime import timedelta
+        from .tools_mac import day_range, upcoming
+        start, end = day_range(when, days)
+        events, d = [], start
+        while d < end:
+            if d.weekday() < 5:
+                events.append({"title": "Standup", "start": d.replace(hour=9, minute=30).isoformat(timespec="seconds"),
+                               "end": d.replace(hour=9, minute=45).isoformat(timespec="seconds"), "all_day": False,
+                               "calendar": "Work", "location": ""})
+            if d.weekday() == 4:
+                events.append({"title": "Q3 budget review with Sarah", "start": d.replace(hour=15).isoformat(timespec="seconds"),
+                               "end": d.replace(hour=16).isoformat(timespec="seconds"), "all_day": False,
+                               "calendar": "Work", "location": "Zoom"})
+            d += timedelta(days=1)
+        if next_only:
+            events = upcoming(events)[:1]
+        return {"from": start.strftime("%Y-%m-%d"), "to": end.strftime("%Y-%m-%d"), "count": len(events),
+                "events": events, "untrusted": True}
+
+    def create_event(self, title: str, start: str, end: str = "", all_day: bool = False, calendar: str = "") -> str:
+        from .tools_mac import _event_time
+        if _event_time(start) is None:
+            raise ToolError(f"couldn't read the time '{start}'")
+        return f"Added '{title}' to your calendar."
+
     def create_reminder(self, title: str, due: str = "", list: str = "") -> str:  # noqa: A002
         return f"Added '{title}'"
 

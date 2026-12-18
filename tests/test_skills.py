@@ -449,3 +449,57 @@ def test_evening_hour_is_pm():
     from prototype.tools_mac import parse_due
     d = parse_due("in the evening today at 7", datetime(2026, 12, 17, 12, 0))
     assert (d.day, d.hour) == (17, 19)
+
+
+# ---------------------------------------------------------------- calendar
+
+@pytest.mark.parametrize("text,when", [
+    ("whats on my calendar tomorrow", {"when": "tomorrow"}),
+    ("what do i have on friday", {"when": "friday"}),
+    ("what does my week look like", {"when": "this week"}),
+    ("do i have any meetings today", {"when": "today"}),
+    ("am i free tomorrow at 3", {"when": "tomorrow"}),
+    ("whats my next meeting", {"when": "today", "days": 7, "next_only": True}),
+])
+def test_calendar_questions(text, when):
+    res, calls = run(text)
+    assert calls[0] == ("list_events", when)
+    assert "event" in res.message or res.message.startswith("Next: ")
+
+
+@pytest.mark.parametrize("text,title,all_day", [
+    ("add lunch with john to my calendar tomorrow at noon", "Lunch with John", False),
+    ("schedule a meeting with sarah tomorrow at 10 for 30 minutes", "Meeting with Sarah", False),
+    ("create an event called team dinner friday at 7", "Team dinner", False),
+    ("schedule a haircut for saturday at 11", "Haircut", False),
+    ("add mom's birthday to my calendar on june 3rd", "Mom's birthday", True),
+    ("block off friday from 2 to 4 for deep work", "Deep work", False),
+    ("schedule a call for friday at 3", "Call", False),
+])
+def test_calendar_adds(text, title, all_day):
+    res, calls = run(text)
+    ev = [a for t, a in calls if t == "create_event"]
+    assert ev and ev[0]["title"] == title and bool(ev[0].get("all_day")) == all_day
+
+
+def test_calendar_times_and_lengths():
+    _, calls = run("create an event called team dinner friday at 7")
+    assert calls[0][1]["start"].endswith("T19:00")
+    _, calls = run("schedule a meeting with sarah tomorrow at 10 for 30 minutes")
+    assert calls[0][1]["start"].endswith("T10:00") and calls[0][1]["end"].endswith("T10:30")
+    _, calls = run("block off friday from 2 to 4 for deep work")
+    assert calls[0][1]["start"].endswith("T14:00") and calls[0][1]["end"].endswith("T16:00")
+
+
+@pytest.mark.parametrize("text", ["lets schedule a call for friday at 3", "we should schedule a meeting with sarah tomorrow at 10",
+                                  "schedule a call", "book a flight to tokyo on friday"])
+def test_calendar_plans_are_not_events(text):
+    res, calls = run(text)
+    assert not any(t == "create_event" for t, _ in calls)
+
+
+def test_event_card_text():
+    from prototype.tools import describe
+    from prototype.agent_types import ToolCall
+    d = describe(ToolCall("create_event", {"title": "Dentist", "start": "2026-12-18T15:00", "end": "2026-12-18T16:00"}))
+    assert d == "Add event: Dentist\nWhen: Fri Dec 18, 3:00 PM to 4:00 PM"

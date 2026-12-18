@@ -51,6 +51,7 @@ SAMPLE_ARGS = {
     "move_files": {"paths": ["~/Downloads/a.pdf"], "destination": "x"},
     "trash_files": {"paths": ["~/Downloads/a.pdf"]},
     "create_reminder": {"title": "x"},
+    "create_event": {"title": "x", "start": "2026-12-18T15:00"},
     "undo_last": {},
     "forget": {"query": "everything"},
 }

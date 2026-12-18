@@ -122,6 +122,14 @@ def _peek(folder: Path) -> None:
         raise RuntimeError(f"macOS blocked reading {folder.name}. Allow it in System Settings > Privacy & Security > Files and Folders.")
 
 
+def _calendar_probe() -> None:
+    """Asks for Calendar access by reading one minute of events (nothing is kept)."""
+    from datetime import datetime, timedelta
+    from .tools_mac import calendar_run
+    now = datetime.now().replace(microsecond=0)
+    calendar_run(["list", now.isoformat(), (now + timedelta(minutes=1)).isoformat()], timeout=100)
+
+
 def warm_up_permissions() -> List[Tuple[str, str]]:
     """Trigger each macOS permission prompt now, during setup, instead of in
     the middle of a command. Every call is read-only."""
@@ -130,6 +138,7 @@ def warm_up_permissions() -> List[Tuple[str, str]]:
         ("Notifications", lambda: osa.notify("Voice Agent can show notifications.", "Voice Agent")),
         ("Contacts", lambda: osa.run("contacts", ["zzzz-voice-agent-probe"], timeout=60)),
         ("Reminders", lambda: osa.run("reminders_list", ["zzzz-voice-agent-probe"], timeout=90)),
+        ("Calendar", _calendar_probe),
         ("Finder", lambda: subprocess.run(["osascript", "-e", 'tell application "Finder" to get name of startup disk'],
                                           capture_output=True, text=True, timeout=60, check=True)),
     ]

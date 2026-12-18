@@ -8,8 +8,8 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from datetime import datetime
-from typing import List, Optional, Tuple
+from datetime import datetime, timedelta
+from typing import Any, Dict, List, Optional, Tuple
 
 from .agent_types import ToolCall
 from .apps import AppIndex
@@ -167,7 +167,7 @@ def _split_due(rest: str, now: datetime) -> Tuple[str, str]:
         cand = " ".join(words[:k])
         if _due(cand, now) is not None:
             remainder = re.sub(r"^(?:to|that|about|for)\s+", "", " ".join(words[k:]))
-            if remainder:
+            if remainder and not re.match(r"\d|(?:am|pm|o'clock)\b", remainder):  # "friday at" + "3" is one time
                 return cand, remainder
     for k in range(min(8, len(words) - 1), 0, -1):  # trailing: "call mom at 5pm"
         cand = " ".join(words[-k:])
@@ -369,9 +369,101 @@ def _memory(t: str, raw: str) -> Optional[FastResult]:
     return None
 
 
+_DAY = (r"today|tonight|tomorrow|this week|next week|this weekend|the weekend|(?:on )?(?:next |this )?(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)"
+        r"|(?:on )?(?:the )?\d{1,2}(?:st|nd|rd|th)|(?:on )?(?:january|february|march|april|may|june|july|august|september|october|november|december) \d{1,2}(?:st|nd|rd|th)?")
+_CAL_LIST = [
+    # "what's on my calendar tomorrow", "show me my schedule for friday", "what does my week look like"
+    re.compile(r"(?:what(?:'s| is)|show(?: me)?|check|read(?: me)?|tell me|go over|what's left)(?: (?:on|in))? my (?:calendar|schedule|agenda)"
+               r"(?: (?:look like|like))?(?: (?:for|on))?(?: (?P<when>" + _DAY + r"))?(?: look like)?"),
+    re.compile(r"what does my (?P<when>day|week|weekend|" + _DAY + r") look like"),
+    re.compile(r"what do i have(?: going on| on| planned| scheduled| on my calendar)? (?P<when>" + _DAY + r")"),
+    re.compile(r"(?:do i have|have i got|are there) (?:any )?(?:meetings|events|appointments|calls|plans|anything)(?: on my calendar| scheduled| planned)?(?: (?P<when>" + _DAY + r"))?"),
+    re.compile(r"what (?:meetings|events|appointments|calls) (?:do i have|have i got|are there)(?: (?P<when>" + _DAY + r"))?"),
+    re.compile(r"am i (?:free|busy|available)(?: (?P<when>" + _DAY + r"))?(?: (?:at|in the|around) .+| (?:morning|afternoon|evening|night))?"),
+    re.compile(r"(?:when(?:'s| is)|what(?:'s| is)) my next (?P<next>meeting|event|appointment|call)"),
+]
+_DURATION = re.compile(r"\s+for (?P<n>an?|one|two|three|half an|\d+(?:\.\d+)?|thirty|fifteen|forty five|ninety|forty) ?(?P<u>hours?|minutes?|mins?|hrs?)\b")
+_CAL_ADD = [
+    # "add lunch with john to my calendar tomorrow at noon", "put dentist on my calendar for friday at 3"
+    re.compile(r"(?:add|put|schedule|pencil in|block(?: off)?) (?P<rest>.+?) (?:to|on|in|into) my (?:calendar|schedule)(?: (?:for|on|at) | )?(?P<when>.*)"),
+    # "block off friday from 2 to 4 for deep work"
+    re.compile(r"block(?: off| out)? (?P<when>.+?) for (?P<rest>.+)"),
+    # "create an event called team dinner friday at 7", "add a meeting with sarah tomorrow at 10"
+    re.compile(r"(?:add|create|make|set up|schedule) (?:an? )?(?:calendar )?(?P<noun>event|meeting|appointment|call)(?P<called> (?:called|titled|named))?(?: for)? (?P<rest>.+)"),
+    # "schedule lunch with alex on friday at noon" ("book ..." means buying, which this cannot do)
+    re.compile(r"(?:schedule|pencil in) (?P<rest>.+)"),
+]
+_HAS_CLOCK = re.compile(r"\d(?::\d{2})? ?(?:am|pm)\b|\b(?:at|from|by|around) \d|:\d{2}|noon|midnight|morning|afternoon|evening|tonight|o'clock")
+_EVENING_PLANS = re.compile(r"\b(?:dinner|drinks|party|movie|concert|game|date night|show|happy hour|gig|bar)\b")
+
+
+def _calendar(t: str, raw: str, now: datetime) -> Optional[FastResult]:
+    for rx in _CAL_LIST:
+        m = rx.fullmatch(t)
+        if m:
+            if m.groupdict().get("next"):
+                return FastResult([ToolCall("list_events", {"when": "today", "days": 7, "next_only": True})])
+            when = re.sub(r"^on\s+", "", (m.groupdict().get("when") or "today").strip())
+            when = {"day": "today", "week": "this week", "weekend": "this weekend", "the weekend": "this weekend"}.get(when, when)
+            return FastResult([ToolCall("list_events", {"when": when})])
+    # "let's schedule a call for friday" is dictation, not a request to the Mac
+    if re.match(r"\s*(?:let's|lets|let us|we should|we need|we could|maybe|i think)\b", (raw or "").lower()):
+        return None
+    for rx in _CAL_ADD:
+        m = rx.fullmatch(t)
+        if not m:
+            continue
+        rest = _spoken_times(((m.group("rest") or "") + " " + (m.groupdict().get("when") or "")).strip())
+        minutes = 60
+        d = _DURATION.search(rest)
+        if d:
+            n = {"a": 1, "an": 1, "one": 1, "two": 2, "three": 3, "half an": 0.5, "thirty": 30, "fifteen": 15,
+                 "forty five": 45, "forty": 40, "ninety": 90}.get(d.group("n"))
+            n = float(d.group("n")) if n is None else n
+            minutes = int(n * 60) if d.group("u").startswith("h") else int(n)
+            rest = (rest[: d.start()] + rest[d.end():]).strip()
+        span = re.search(r"\s+from (\d{1,2}(?::\d{2})?(?: ?[ap]m)?) (?:to|till|until|-) (\d{1,2}(?::\d{2})?(?: ?[ap]m)?)\b", rest)
+        end_phrase = ""
+        if span:
+            end_phrase = span.group(2)
+            rest = (rest[: span.start()] + " at " + span.group(1) + rest[span.end():]).strip()
+        due, title = (rest, "") if _due(rest, now) is not None else _split_due(rest, now)
+        if not due:
+            return None  # no readable time: the model decides, or it was not a calendar request
+        start = _due(due, now)
+        if start is None:
+            return None
+        title = re.sub(r"\s+(?:for|on|at|this|next)$", "", re.sub(r"^(?:an? |the )", "", title.strip()))
+        noun = m.groupdict().get("noun")
+        if noun and not m.groupdict().get("called") and (not title or re.match(r"(?:with|about|re|at)\b", title)):
+            title = (noun + " " + title).strip()  # "a meeting with sarah" keeps "meeting"
+        title = re.sub(r"\b(with|and) ([a-z])", lambda x: x.group(1) + " " + x.group(2).upper(), title)
+        if not title:
+            return None
+        args: Dict[str, Any] = {"title": title[0].upper() + title[1:]}
+        if _HAS_CLOCK.search(due):
+            if _EVENING_PLANS.search(title.lower()) and start.hour < 12 and not re.search(r"\bam\b|morning", due):
+                start += timedelta(hours=12)  # "team dinner friday at 7" is 7 pm
+            args["start"] = start.isoformat(timespec="minutes")
+            end = start + timedelta(minutes=minutes)
+            if end_phrase:
+                e = _due(due.split(" at ")[0] + " at " + end_phrase if " at " in due else end_phrase, now)
+                if e is not None and e > start:
+                    end = e
+            args["end"] = end.isoformat(timespec="minutes")
+        else:
+            args["start"] = start.date().isoformat()
+            args["all_day"] = True
+        return FastResult([ToolCall("create_event", args)])
+    return None
+
+
 def match_single(t: str, apps: AppIndex, now: datetime, raw: str = "") -> Optional[FastResult]:
     if t in CANCEL_PHRASES:
         return FastResult(cancel=True)
+    cal = _calendar(t, raw, now)
+    if cal:
+        return cal
     mem = _memory(t, raw)
     if mem:
         return mem
@@ -543,7 +635,7 @@ def match(text: str, apps: AppIndex, now: Optional[datetime] = None, raw: str = 
             if i and re.match(r"(?:search|look|find)\b", p) and not re.search(r"\b(?:web|google|online|internet)\b", p):
                 calls = []
                 break
-            r = match_single(p.strip(), apps, now)
+            r = match_single(p.strip(), apps, now, raw)
             if not r or r.cancel:
                 calls = []
                 break
@@ -552,7 +644,7 @@ def match(text: str, apps: AppIndex, now: Optional[datetime] = None, raw: str = 
                 notes.append(r.note)
         if calls:
             return FastResult(calls, note=" ".join(notes))
-    single = match_single(t, apps, now)
+    single = match_single(t, apps, now, raw)
     if single is not None:
         return single
     # "set the volume to twenty, open zoom, and quit slack": commas are gone
@@ -562,7 +654,7 @@ def match(text: str, apps: AppIndex, now: Optional[datetime] = None, raw: str = 
     if 1 < len(parts) <= 3:
         calls = []
         for p in parts:
-            r = match_single(p.strip(), apps, now)
+            r = match_single(p.strip(), apps, now, raw)
             if not r or r.cancel:
                 return None
             calls.extend(r.calls)

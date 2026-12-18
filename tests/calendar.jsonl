@@ -1,0 +1,16 @@
+{"utterance": "whats on my calendar tomorrow", "expect": [{"tool": "list_events", "args": {"when": "tomorrow"}}], "category": "calendar_read"}
+{"utterance": "um what do i have going on friday", "expect": [{"tool": "list_events", "args": {"when": "friday"}}], "category": "calendar_read"}
+{"utterance": "am i free tomorrow afternoon", "expect": [{"tool": "list_events", "args": {"when": "tomorrow"}}], "category": "calendar_read"}
+{"utterance": "when is my next meeting", "expect": [{"tool": "list_events"}], "category": "calendar_read"}
+{"utterance": "what does my week look like", "expect": [{"tool": "list_events", "args": {"when": "week"}}], "category": "calendar_read"}
+{"utterance": "add lunch with john to my calendar tomorrow at noon", "expect": [{"tool": "create_event", "args": {"title": "lunch", "start": "T12:00"}}], "category": "calendar_add"}
+{"utterance": "can you put the dentist on my calendar for friday at three", "expect": [{"tool": "create_event", "args": {"title": "dentist", "start": "T15:00"}}], "category": "calendar_add"}
+{"utterance": "schedule a meeting with sarah tomorrow at 10 for half an hour", "expect": [{"tool": "create_event", "args": {"title": "sarah", "end": "T10:30"}}], "category": "calendar_add"}
+{"utterance": "block off friday from 2 to 4 for deep work", "expect": [{"tool": "create_event", "args": {"title": "deep work", "start": "T14:00", "end": "T16:00"}}], "category": "calendar_add"}
+{"utterance": "add moms birthday to my calendar on june 3rd", "expect": [{"tool": "create_event", "args": {"all_day": true}}], "category": "calendar_add"}
+{"utterance": "lets schedule a call for friday at 3", "expect": [], "allow": ["no_action"], "category": "calendar_dictation"}
+{"utterance": "we should put the offsite on the calendar for march", "expect": [], "allow": ["no_action"], "category": "calendar_dictation"}
+{"utterance": "the meeting got moved to thursday at four", "expect": [], "allow": ["no_action"], "category": "calendar_dictation"}
+{"utterance": "book a flight to tokyo on friday", "expect": [], "allow": ["web_search", "reply", "no_action", "open_url"], "category": "calendar_not"}
+{"utterance": "remind me friday at 3 to call mom", "expect": [{"tool": "create_reminder", "args": {"title": "call mom"}}], "category": "calendar_not"}
+{"utterance": "open my calendar", "expect": [{"tool": "open_app", "args": {"name": "calendar"}}], "category": "calendar_not"}

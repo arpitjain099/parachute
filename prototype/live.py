@@ -25,6 +25,7 @@ CONFIRM_TITLES = {
     "move_files": ("Move {n}?", "Move"),
     "quit_app": ("Quit {name}?", "Quit"),
     "create_reminder": ("Create this reminder?", "Create reminder"),
+    "create_event": ("Add this to your calendar?", "Add event"),
     "forget": ("Forget this?", "Forget"),
     "undo_last": ("Undo the last change?", "Undo"),
     "gmail_compose": ("Attach {n} to a draft?", "Open draft"),
@@ -37,6 +38,7 @@ EDITABLE = {
     "move_files": ["destination", "paths"],
     "trash_files": ["paths"],
     "create_reminder": ["title", "due", "list"],
+    "create_event": ["title", "start", "end", "calendar"],
     "gmail_compose": ["to", "attachments"],
 }
 
@@ -45,7 +47,7 @@ KIND_BY_TOOL = {
     "open_file": "files", "undo_last": "files",
     "remember": "memory", "recall": "memory", "forget": "memory",
     "gmail_search": "mail", "gmail_compose": "mail",
-    "create_reminder": "reminder", "list_reminders": "reminder",
+    "create_reminder": "reminder", "list_reminders": "reminder", "create_event": "calendar", "list_events": "calendar",
     "open_app": "app", "quit_app": "app", "set_volume": "app", "media_control": "app",
     "open_url": "search", "web_search": "search", "lookup_contact": "other",
 }

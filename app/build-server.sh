@@ -18,6 +18,9 @@ OUT=app/src-tauri/binaries
 WORK=app/.build/pyinstaller
 mkdir -p "$OUT" "$WORK"
 
+# The EventKit calendar helper ships inside the server as prototype/bin/va-calendar.
+swiftc -O -o "$WORK/va-calendar" prototype/helpers/calendar.swift
+
 "$PY" -m PyInstaller --noconfirm --clean --onefile \
   --name voice-agent-server \
   --distpath "$WORK/dist" --workpath "$WORK/work" --specpath "$WORK" \
@@ -30,6 +33,7 @@ mkdir -p "$OUT" "$WORK"
   --add-data "$PWD/prototype/skills/gmail_rows.js:prototype/skills" \
   --add-data "$PWD/prototype/skills/gmail_attach.js:prototype/skills" \
   --add-data "$PWD/models.json:." \
+  --add-binary "$WORK/va-calendar:prototype/bin" \
   app/server_entry.py
 
 cp "$WORK/dist/voice-agent-server" "$OUT/voice-agent-server-$TRIPLE"

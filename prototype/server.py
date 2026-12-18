@@ -75,6 +75,7 @@ SETTINGS_PANES = {
     "automation": "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation",
     "contacts": "x-apple.systempreferences:com.apple.preference.security?Privacy_Contacts",
     "reminders": "x-apple.systempreferences:com.apple.preference.security?Privacy_Reminders",
+    "calendars": "x-apple.systempreferences:com.apple.preference.security?Privacy_Calendars",
     "files": "x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders",
     "handy-download": "https://handy.computer",
     "ollama-download": "https://ollama.com/download",

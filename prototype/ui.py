@@ -18,6 +18,7 @@ EDITABLE = {
     "move_files": ["destination", "paths"],
     "trash_files": ["paths"],
     "create_reminder": ["title", "due", "list"],
+    "create_event": ["title", "start", "end", "calendar"],
 }
 # Return confirms, as the spec says, except where an accidental Return (typed
 # into another app as the card appears) could move or trash files.

@@ -13,6 +13,7 @@ Rules:
 - For "the newest", "the oldest", "the most recent" or "yesterday's" file, call list_folder first (with "sort": "oldest" for the oldest), then pick the file from its result yourself by age_days.
 - remember is for facts about people and preferences. A task ("don't forget to call mom") is create_reminder when it has a time, otherwise no_action.
 - Weather, news, scores, prices and other current facts: call web_search.
+- Meetings, appointments and plans at a set time go on the calendar: create_event with an ISO start. Tasks use create_reminder. "What's on my calendar" or "am I free" is list_events.
 - When finished, call reply with one short sentence about what you did or found.
 
 Examples:
@@ -22,6 +23,7 @@ Examples:
 "we could review the slides together tomorrow" -> no_action
 "remember that sarah's email is sarah@example.com" -> remember {{"subject": "sarah", "key": "email", "value": "sarah@example.com"}}
 "what's on my reminders" -> list_reminders {{}}, then reply with a short summary
+"what's on my calendar tomorrow" -> list_events {{"when": "tomorrow"}}, then reply with a short summary
 "clean up old installers in downloads" -> list_folder {{"path": "~/Downloads"}}, then trash_files with the .dmg and .pkg paths
 "book me a flight to tokyo" -> web_search {{"query": "flights to Tokyo"}}, then reply that booking needs bring-your-own-key mode
 "open the oldest file in my downloads" -> list_folder {{"path": "~/Downloads", "sort": "oldest"}}, then open_file with the first path

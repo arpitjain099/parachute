@@ -63,6 +63,19 @@ def calendar_run(args: List[str], timeout: float = 100) -> str:
     return r.stdout
 
 
+def upcoming(events: List[Dict[str, Any]], now: Optional[datetime] = None) -> List[Dict[str, Any]]:
+    """Timed events that have not started yet, soonest first."""
+    now = now or datetime.now()
+    out = []
+    for e in events:
+        try:
+            if not e.get("all_day") and datetime.fromisoformat(str(e.get("start"))) >= now:
+                out.append(e)
+        except ValueError:
+            continue
+    return sorted(out, key=lambda e: str(e.get("start")))
+
+
 def day_range(when: str, days: int = 1, now: Optional[datetime] = None) -> "tuple[datetime, datetime]":
     """'today', 'tomorrow', 'friday', 'this week', 'next week', '2026-12-18' -> (start, end) at midnight."""
     now = now or datetime.now()
@@ -616,7 +629,7 @@ class MacHands(MemoryToolsMixin):
             suffix = f" (couldn't read the time '{due}', so it has no due date)"
         return f"Added '{title}' to {lst}{suffix}"
 
-    def list_events(self, when: str = "today", days: int = 1) -> Dict[str, Any]:
+    def list_events(self, when: str = "today", days: int = 1, next_only: bool = False) -> Dict[str, Any]:
         start, end = day_range(when, days)
         out = calendar_run(["list", start.strftime("%Y-%m-%dT%H:%M:%S"), end.strftime("%Y-%m-%dT%H:%M:%S")])
         events = []
@@ -626,6 +639,8 @@ class MacHands(MemoryToolsMixin):
             except ValueError:
                 continue
             events.append({k: e.get(k) for k in ("title", "start", "end", "all_day", "calendar", "location")})
+        if next_only:
+            events = upcoming(events)[:1]
         return {"from": start.strftime("%Y-%m-%d"), "to": end.strftime("%Y-%m-%d"), "count": len(events),
                 "events": events, "untrusted": True}
 
