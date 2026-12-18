@@ -54,6 +54,11 @@ READ = re.compile(
     r"(?:e-?mails?|inbox|gmail|mail)(?: inbox)?(?:\s+from\s+(?P<sender>[a-z0-9@._'-]+(?: [a-z]+)?))?"
     r"(?P<rest>(?:,|\s+(?:and|then|but)\b).*)?$")
 SELF = {"me", "us", "myself", "ourselves"}
+# The rest of "check my email and ..." hands the decision to what an email says.
+EMAIL_DECIDES = re.compile(
+    r"\b(?:if (?:it|they|any|one|the|an?)\b|whatever|what(?:ever)? (?:it|they|the e-?mails?|that e-?mail|she|he) "
+    r"(?:says?|asks?|tells?|wants?|needs?)|do what|follow (?:the|its|their)|(?:it|they) (?:says?|asks?|tells?) (?:me|you|to))",
+    re.I)
 SEARCH = [
     re.compile(r"^(?:search|check|look through|look in|go through|scan)\s+(?:my\s+)?(?:e-?mails?|gmail|inbox|mail)\s+(?:for|about)\s+(?P<query>.+)$"),
     re.compile(r"^(?:find|show me|look for|get|pull up|search for|open)\s+(?:the\s+|an?\s+|my\s+|that\s+)?(?:e-?mails?|mail)\s+(?:from|about|with|regarding|on)\s+(?P<query>.+)$"),
@@ -296,8 +301,10 @@ def run(agent: "Agent", utterance: str, norm: str, res: AgentRunResult, cmd: Opt
         parsed = _llm_extract(agent, utterance, res)
         # unsure or "not a request": let the general agent, which sees every tool, decide
         m = READ.match(norm)
+        if m and m.group("rest") and not EMAIL_DECIDES.search(m.group("rest")) and not (parsed and parsed[0] == "search"):
+            return False  # "open gmail and write to charles ...": the user's own instruction; the model does it
         if m and m.group("rest"):
-            # "check my email and ...": only ever a read; email text never picks the next step
+            # "check my email and do what it says": only ever a read; email text never picks the next step
             sender = (m.group("sender") or "").strip()
             fallback = ("search", "", "", f"from:{sender}" if sender else "in:inbox", "dropped")
             parsed = parsed[:4] + ("dropped",) if parsed and parsed[0] == "search" else fallback
