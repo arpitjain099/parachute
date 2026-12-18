@@ -72,3 +72,32 @@ def test_elements_by_name():
     from prototype.tools import ToolError
     with pytest.raises(ToolError):
         r({"app": "Chat", "element": "Archive"}, STATE)
+
+
+def test_a_send_into_the_wrong_conversation_is_refused():
+    # The exact failure seen live: the click on Yuki didn't open her chat, a group stayed open.
+    screen = """0 standard window WhatsApp
+	11 button message, hello, 02:03, Sent to TCUK Arpit x Teodor, Delivered
+	24 button TCUK Arpit x Teodor: Members: Yanka Todorova
+	27 container Description: Messages in chat with TCUK Arpit x Teodor
+	40 text area (settable) Description: Compose message"""
+    import pytest
+    from prototype.tools import ToolError
+    with pytest.raises(ToolError, match="not Yuki"):
+        ui_control.check_recipient("press_key", {"app": "WhatsApp", "key": "Return", "to": "Yuki"}, screen)
+    assert ui_control.check_recipient("press_key", {"to": "tcuk arpit x teodor"}, screen) == "TCUK Arpit x Teodor"
+    # The chat list mentions people too; only the open conversation counts.
+    assert ui_control.open_conversation(screen) == ["TCUK Arpit x Teodor"]
+
+
+def test_agent_never_sends_to_the_wrong_person():
+    res, confirmer, hands = run([
+        LlmReply(calls=[ToolCall("get_app_state", {"app": "Chat"})]),
+        LlmReply(calls=[ToolCall("type_text", {"app": "Chat", "text": "hello"})]),
+        LlmReply(calls=[ToolCall("press_key", {"app": "Chat", "key": "Return", "to": "John Appleseed"})]),
+        LlmReply(calls=[ToolCall("reply", {"text": "Sent to John."})]),
+    ])
+    assert confirmer.seen == []  # refused before any confirmation: Sarah Chen's chat is open
+    blocked = [r for r in res.results if r.tool == "press_key"][0]
+    assert not blocked.ok and "not John Appleseed" in str(blocked.output)
+    assert res.message.startswith("Didn't do it: The open conversation is Sarah Chen")

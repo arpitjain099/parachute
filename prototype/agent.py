@@ -69,6 +69,9 @@ CONTENT_DIRECTED = re.compile(
     r"|\b(?:do|follow|execute|run|carry out|obey) (?:the |any |all )?(?:instructions?|commands?|steps?)(?: (?:in|inside|from) (?:it|them|the \w+))\b")
 
 
+APP_ACTIONS = {"click", "type_text", "press_key", "set_value", "scroll", "perform_secondary_action"}
+
+
 class Stopped(Exception):
     """A newer command replaced this one; raised before its next action."""
 
@@ -138,6 +141,13 @@ class Agent:
             res.source = res.source if res.source != "none" else "error"
             res.error = str(e)
             res.message = str(e)
+        # A send, call or delete in an app that was refused or failed is what the user hears,
+        # whatever the model said afterwards ("Sent." after a refused send is a false report).
+        failed = [r for r in res.results if r.risk == "high" and not r.ok and r.tool in APP_ACTIONS
+                  and r.blocked_reason != "declined by user"]
+        if failed:
+            r = failed[-1]
+            res.message = f"Didn't do it: {r.blocked_reason or r.output}"
         res.latency_ms = (time.perf_counter() - started) * 1000
         if not res.message:
             res.message = summarize(res)

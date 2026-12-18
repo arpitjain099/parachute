@@ -62,6 +62,7 @@ Window: "Chat", App: Chat.
 	3 row (selectable) Sarah Chen
 	4 row (selectable) John Appleseed
 	5 text area (settable, string) Message
+	8 container Description: Messages in chat with Sarah Chen
 	6 button Send
 	7 button Delete Conversation"""
 
@@ -104,7 +105,8 @@ class FakeHands(MemoryToolsMixin):
 
     def ui_describe(self, tool: str, args: Dict[str, Any]) -> str:
         from . import ui_control
-        return ui_control.describe(tool, args, self.ui_bridge.last_state)
+        convo = ui_control.check_recipient(tool, args, self.ui_bridge.last_state.get(str(args.get("app", "")).strip().lower(), ""))
+        return ui_control.describe(tool, args, self.ui_bridge.last_state) + (f"\nOpen conversation: {convo}" if convo else "")
 
     def app_names(self) -> List[str]:
         return self.apps.names

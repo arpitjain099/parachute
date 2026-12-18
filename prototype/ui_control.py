@@ -31,6 +31,7 @@ _APP = {"type": "string", "description": "App name, as list_apps or the user say
 _WIN = {"type": "integer", "description": "Window id from list_apps or get_app_state (optional)"}
 _IDX = {"type": "string", "description": "Element number from the latest get_app_state of that app"}
 _NAME = {"type": "string", "description": "Or the element's visible name, like Send, 7 or Search (instead of its number)"}
+_TO = {"type": "string", "description": "For a Send, Return in a chat, or Call: the person or chat it goes to, as the user named it"}
 
 UI_SPECS: List[Dict[str, Any]] = [
     {"name": "list_apps", "risk": "read",
@@ -43,7 +44,7 @@ UI_SPECS: List[Dict[str, Any]] = [
      "schema": {"type": "object", "properties": {"app": _APP, "window_id": _WIN}, "required": ["app"]}},
     {"name": "click", "risk": "low",
      "description": "Click an element of an app, by its visible name (element) or its number from get_app_state.",
-     "schema": {"type": "object", "properties": {"app": _APP, "window_id": _WIN, "element": _NAME, "element_index": _IDX,
+     "schema": {"type": "object", "properties": {"app": _APP, "window_id": _WIN, "element": _NAME, "element_index": _IDX, "to": _TO,
                                                  "click_count": {"type": "integer", "description": "2 for double-click"}},
                 "required": ["app"]}},
     {"name": "type_text", "risk": "low",
@@ -54,7 +55,7 @@ UI_SPECS: List[Dict[str, Any]] = [
     {"name": "press_key", "risk": "low",
      "description": "Press a key or shortcut in an app: Return, Tab, Escape, cmd+f, cmd+n, cmd+shift+t.",
      "schema": {"type": "object", "properties": {"app": _APP, "window_id": _WIN, "key": {"type": "string"},
-                                                 "element_index": _IDX},
+                                                 "element_index": _IDX, "to": _TO},
                 "required": ["app", "key"]}},
     {"name": "set_value", "risk": "low",
      "description": "Set a field, slider or checkbox of an app to a value, by element number.",
@@ -99,8 +100,10 @@ class McpStdio:
     def __init__(self, argv: List[str], cwd: Path):
         LOG_DIR.mkdir(parents=True, exist_ok=True)
         self._err = (LOG_DIR / "mac-cua.log").open("a")
+        # The local model reads text only, so mac-cua skips screenshots (see patches/mac-cua-no-screenshot.patch).
+        env = dict(os.environ, MAC_CUA_SCREENSHOTS="0")
         self.p = subprocess.Popen(argv, cwd=str(cwd), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                  stderr=self._err, text=True, bufsize=1)
+                                  stderr=self._err, text=True, bufsize=1, env=env)
         self._id = 0
         self._lock = threading.Lock()
         self.request("initialize", {"protocolVersion": "2025-06-18", "capabilities": {},
@@ -267,6 +270,41 @@ def risk(tool: str, args: Dict[str, Any], last_state: Dict[str, str]) -> str:
     if tool == "click" and args.get("element_index") and not label:
         return "high"  # an element we never saw: cannot tell what it does
     return "low"
+
+
+# How apps label the open conversation: "Messages in chat with X", "Conversation with X",
+# "Message #general", "Chat with X". Read from the screen, never from the model.
+_CONVO = re.compile(r"\b(?:messages in chat with|chat with|conversation with|messages with|message to|call with"
+                    r"|direct message with|dm with|to:)\s+(.+?)(?:,|$)", re.I)
+
+
+def open_conversation(state: str) -> List[str]:
+    """Names of the conversation the window shows, from labels like "Messages in chat with X"."""
+    found: List[str] = []
+    for line in (state or "").splitlines():
+        if re.search(r"\b(?:row|cell|button)\b", line) and "selected" not in line and "container" not in line:
+            continue  # a chat list entry or a menu, not the open conversation
+        m = _CONVO.search(line)
+        if m:
+            name = m.group(1).strip(" \u200e\u202a\u202c.")
+            if name and name not in found:
+                found.append(name)
+    return found
+
+
+def _norm(s: str) -> str:
+    return re.sub(r"[^a-z0-9 ]", "", s.lower().replace("\u200e", "")).strip()
+
+
+def check_recipient(tool: str, args: Dict[str, Any], fresh_state: str) -> str:
+    """For a send or call: the open conversation as read from the screen. Raises when it is
+    clearly someone else than the person the model says it is for."""
+    convo = open_conversation(fresh_state)
+    to = _norm(str(args.get("to") or ""))
+    if to and convo and not any(to in _norm(c) or _norm(c) in to for c in convo):
+        raise ToolError(f"The open conversation is {', '.join(convo)}, not {args.get('to')}. "
+                        f"Open {args.get('to')}'s chat first (use the app's search), check it, then send.")
+    return ", ".join(convo)
 
 
 def describe(tool: str, args: Dict[str, Any], last_state: Dict[str, str]) -> str:

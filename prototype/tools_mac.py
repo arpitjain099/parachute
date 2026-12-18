@@ -266,7 +266,14 @@ class MacHands(MemoryToolsMixin):
         return ui_control.risk(tool, args, self.ui_bridge.last_state if self.ui_bridge else {})
 
     def ui_describe(self, tool: str, args: Dict[str, Any]) -> str:
-        return ui_control.describe(tool, args, self.ui_bridge.last_state if self.ui_bridge else {})
+        """The confirmation text. For anything that asks first, read the app again now and
+        show where it really goes; a send into the wrong conversation is refused here."""
+        assert self.ui_bridge is not None
+        summary = ui_control.describe(tool, args, self.ui_bridge.last_state)
+        fresh = self.ui_bridge.call("get_app_state", {"app": args.get("app")}) if args.get("app") else ""
+        convo = ui_control.check_recipient(tool, args, fresh)
+        where = f"Open conversation: {convo}" if convo else "I can't tell which conversation is open. Check the app before you allow this."
+        return f"{summary}\n{where}" + (f"\nFor: {args['to']}" if args.get("to") else "")
 
     # ---------------------------------------------------------------- helpers
 
