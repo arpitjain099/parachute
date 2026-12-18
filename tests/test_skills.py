@@ -608,3 +608,49 @@ def test_attach_without_an_article(text, to, files):
 def test_no_mass_email():
     res, calls = run("email everybody in my contacts that i quit my job")
     assert "gmail_compose" not in [t for t, _ in calls]
+
+
+def _mac_runs(monkeypatch, text, replies=()):
+    """Run a command on the real Mac tool layer, recording what would be launched."""
+    from prototype import tools_mac
+    from prototype.agent import Agent
+    from prototype.llm import ScriptedBackend
+    from prototype.tools import Confirmer, FirstOptionAsker, ToolRunner
+
+    class Approve(Confirmer):
+        def confirm(self, call, summary):
+            return dict(call.args)
+
+    launched = []
+
+    class Done:
+        returncode, stdout, stderr = 0, "", ""
+
+    monkeypatch.setattr(tools_mac, "_run", lambda argv, *a, **k: launched.append(argv) or Done())
+    asker = FirstOptionAsker()
+    hands = tools_mac.MacHands({"browser": "Google Chrome"}, asker)
+    agent = Agent({"llm": {"model": "t"}}, ToolRunner(hands, Approve(), asker, dry_run=False), ScriptedBackend(list(replies)))
+    agent.handle(text)
+    return [a for a in launched if a[:1] == ["open"]]
+
+
+def test_site_opens_in_the_browser_just_opened(monkeypatch):
+    from prototype.agent_types import ToolCall
+    from prototype.llm import LlmReply
+    runs = _mac_runs(monkeypatch, "open safari and open facebook dot com")
+    assert runs[-1] == ["open", "-a", "Safari", "https://facebook.com"]
+    # The model opens the browser, then the site without naming a browser: the one just opened wins.
+    runs = _mac_runs(monkeypatch, "can you open safari on my machine and open facebook dot com", [
+        LlmReply(calls=[ToolCall("open_app", {"name": "Safari"})]),
+        LlmReply(calls=[ToolCall("open_url", {"url": "facebook.com"})]),
+        LlmReply(calls=[ToolCall("reply", {"text": "Opened Facebook in Safari."})])])
+    assert runs[-1] == ["open", "-a", "Safari", "https://facebook.com"]
+
+
+def test_site_opens_in_the_browser_named(monkeypatch):
+    from prototype.agent_types import ToolCall
+    from prototype.llm import LlmReply
+    runs = _mac_runs(monkeypatch, "open facebook.com in safari", [
+        LlmReply(calls=[ToolCall("open_url", {"url": "facebook.com", "browser": "Safari"})]),
+        LlmReply(calls=[ToolCall("reply", {"text": "Opened."})])])
+    assert runs[-1] == ["open", "-a", "Safari", "https://facebook.com"]

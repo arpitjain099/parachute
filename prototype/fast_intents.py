@@ -594,13 +594,8 @@ def match_single(t: str, apps: AppIndex, now: datetime, raw: str = "") -> Option
         call = match_open(m.group(1), apps)
         if call:
             return FastResult([call])
-        # "open the the notes thing apple notes": the speaker landed on the name last.
-        words = m.group(1).split()
-        for n in (2, 1):
-            if len(words) > n:
-                app = apps.resolve(" ".join(words[-n:]), cutoff=0.95)
-                if app:
-                    return FastResult([ToolCall("open_app", {"name": app})])
+        # Anything longer ("open whatsapp and type hello to yuki", "open the the notes thing
+        # apple notes") goes to the model, which reads the whole sentence.
 
     # "i need to get into figma", "let me check slack": only when the rest is an installed app
     m = re.fullmatch(r"(?:i need to|i want to|i wanna|i gotta|i have to|let me|lemme) (?:open|get into|hop into|jump into|check|look at|go to) (.+)", t)

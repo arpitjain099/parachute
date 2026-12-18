@@ -313,6 +313,9 @@ fn quit_app(app: AppHandle) {
 
 fn main() {
     let app = tauri::Builder::default()
+        // One copy at a time: opening it again (even a copy from another folder) shows the
+        // running one's Settings and exits, so there is never a second menu bar icon.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_main(app, "settings")))
         .manage(Server(Mutex::new(None)))
         .invoke_handler(tauri::generate_handler![open_window, close_window, fit_window, quit_app])
         .on_window_event(|w, e| {

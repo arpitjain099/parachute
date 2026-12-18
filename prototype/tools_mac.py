@@ -81,6 +81,22 @@ def summarize_windows(rows: List[Dict[str, Any]]) -> Dict[str, Any]:
     return {"count": len(rows), "apps": ordered}
 
 
+def is_browser(app: str) -> bool:
+    """True when the app says it opens web links (http in its Info.plist). Nothing is listed by name."""
+    import plistlib
+    from .apps import APP_DIRS
+    for d in APP_DIRS:
+        plist = Path(d) / f"{app}.app" / "Contents" / "Info.plist"
+        if plist.exists():
+            try:
+                info = plistlib.loads(plist.read_bytes())
+            except Exception:
+                return False
+            return any("http" in [s.lower() for s in t.get("CFBundleURLSchemes", [])]
+                       for t in info.get("CFBundleURLTypes", []))
+    return False
+
+
 def upcoming(events: List[Dict[str, Any]], now: Optional[datetime] = None) -> List[Dict[str, Any]]:
     """Timed events that have not started yet, soonest first."""
     now = now or datetime.now()
@@ -280,12 +296,21 @@ class MacHands(MemoryToolsMixin):
         hint = self.apps.suggest(name)
         raise ToolError(f"'{name}' isn't installed" + (f". Did you mean {hint}?" if hint else "."))
 
-    def _browser(self) -> Optional[str]:
+    def _browser(self, named: str = "") -> Optional[str]:
+        """The browser the user named, else one they just opened, else the one in settings."""
+        if named:
+            app = self._resolve_app(named)
+            if not is_browser(app):
+                raise ToolError(f"{app} isn't a web browser")
+            return app
+        recent, at = getattr(self, "_recent_app", ("", 0.0))
+        if recent and time.time() - at < 120 and is_browser(recent):
+            return recent
         b = self.cfg.get("browser") or ""
         return b if b and self.apps.resolve(b) == b else None
 
-    def _open_in_browser(self, url: str) -> None:
-        b = self._browser()
+    def _open_in_browser(self, url: str, browser: str = "") -> None:
+        b = self._browser(browser)
         argv = ["open", "-a", b, url] if b else ["open", url]
         res = _run(argv)
         if res.returncode != 0:
@@ -316,6 +341,7 @@ class MacHands(MemoryToolsMixin):
         res = _run(["open", "-a", app])
         if res.returncode != 0:
             raise ToolError(res.stderr.strip() or f"couldn't open {app}")
+        self._recent_app = (app, time.time())  # "open safari and go to facebook.com": the site goes there
         return f"Opened {app}"
 
     def quit_app(self, name: str) -> str:
@@ -325,13 +351,14 @@ class MacHands(MemoryToolsMixin):
 
     # ---------------------------------------------------------------- web
 
-    def open_url(self, url: str) -> str:
+    def open_url(self, url: str, browser: str = "") -> str:
         u = normalize_url(url)
-        self._open_in_browser(u)
-        return f"Opened {urlparse(u).hostname}"
+        b = self._browser(browser)
+        self._open_in_browser(u, b or "")
+        return f"Opened {urlparse(u).hostname}" + (f" in {b}" if b else "")
 
-    def web_search(self, query: str) -> str:
-        self._open_in_browser(self.cfg.get("search_url", "https://duckduckgo.com/?q=") + quote_plus(query))
+    def web_search(self, query: str, browser: str = "") -> str:
+        self._open_in_browser(self.cfg.get("search_url", "https://duckduckgo.com/?q=") + quote_plus(query), browser)
         return f"Searched the web for {query}"
 
     # ---------------------------------------------------------------- sound

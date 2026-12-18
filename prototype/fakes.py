@@ -125,10 +125,10 @@ class FakeHands(MemoryToolsMixin):
     def quit_app(self, name: str) -> str:
         return f"Quit {self._app(name)}"
 
-    def open_url(self, url: str) -> str:
-        return f"Opened {normalize_url(url)}"
+    def open_url(self, url: str, browser: str = "") -> str:
+        return f"Opened {normalize_url(url)}" + (f" in {browser}" if browser else "")
 
-    def web_search(self, query: str) -> str:
+    def web_search(self, query: str, browser: str = "") -> str:
         return f"Searched the web for {query}"
 
     def set_volume(self, level: Optional[int] = None, change: Optional[str] = None) -> str:

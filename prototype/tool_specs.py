@@ -40,7 +40,8 @@ TOOL_SPECS: List[ToolSpec] = [
         "description": "Open a website or web app in the browser.",
         "schema": {
             "type": "object",
-            "properties": {"url": {"type": "string", "description": "Full URL or domain"}},
+            "properties": {"url": {"type": "string", "description": "Full URL or domain"},
+                           "browser": {"type": "string", "description": "Only when the user names a browser (Safari, Firefox...)"}},
             "required": ["url"],
         },
     },
