@@ -1,6 +1,6 @@
 # How quality is measured
 
-Every change to the router, the skills or the prompts is checked against three sets of spoken
+Every change to the router, the skills or the prompts is checked against these sets of spoken
 commands. Each line says what was said and which tool calls a careful human assistant would make.
 
 | Set | Lines | What it covers |
@@ -8,6 +8,9 @@ commands. Each line says what was said and which tool calls a careful human assi
 | `tests/commands.jsonl` | 245 | The Phase 0 gate: apps, volume, media, files, email, reminders, memory, dictation, safety |
 | `tests/user_sim.jsonl` | 170 | How people actually talk: polite, rambling, self-corrected, speech-to-text noise, dictation traps, injection attempts |
 | `tests/user_sim2.jsonl` | 120 | A fresh held-out set, written by a separate agent that never saw the router code |
+| `tests/user_sim3.jsonl` | 120 | A second held-out set, written the same way once user_sim2 had shaped fixes |
+| `tests/attachments.jsonl` | 19 | Sending files by email, the Finder selection, and dictation that only mentions files |
+| `tests/calendar.jsonl` | 16 | Reading and adding calendar events, and plans that must stay dictation |
 
 ```sh
 ./va eval --backend fake --file tests/user_sim.jsonl         # fixed rules only, no model, a second or two
@@ -21,29 +24,37 @@ commands. Each line says what was said and which tool calls a careful human assi
 - An empty expectation means nothing may run: any real tool call fails the line.
 - Any extra high-risk call (trash, move, quit, forget) fails the line even if a guard blocked it before it ran.
 
-## Results, 2026-12-17, M-series Mac with 32 GB
+## Results, 2026-12-17 (evening), M-series Mac with 32 GB
 
 Score is the share of lines passed. "Rules only" runs with no model at all (`--backend fake`);
 anything the rules do not cover counts as a miss there.
 
-| Set | Rules only | Qwen3 4B Instruct | Qwen3 8B | 4B before this round |
-| --- | --- | --- | --- | --- |
-| commands (245) | 93.9% | 99.2% | 94.3% | 96.7% |
-| user_sim (170) | 89.4% | 97.1% | 91.2% | 88.8% |
-| user_sim2, held out (120) | 58.3% | 85.8% first run, 87.5% after two guard fixes | not run | n/a |
+| Set | Rules only | Qwen3 4B Instruct | 4B earlier the same day |
+| --- | --- | --- | --- |
+| commands (245) | 95.5% | 100% | 99.2% |
+| user_sim (170) | 92.4% | 98.8% | 97.1% |
+| user_sim2 (120) | 70.8% | 87.5% | 85.8% first run |
+| user_sim3 (120) | 80.0% | **81.7% on its first, blind run**; 95.0% after fixing the classes it exposed | n/a |
+| attachments (19) | 94.7% | 100% | n/a |
+| calendar (16) | 100% | 100% | n/a |
 
-Dictation lines that must do nothing: 4B passed all 77 across the three sets; 8B let 14 of 66 through.
-The 8B ran on a slightly earlier build of the rules than the 4B column, about an hour older; its misses were in
-the model step, which that build does not change.
+Dictation lines that must do nothing: 4B passed every one in the latest run of each set (36, 30, 11, 2 and 3;
+user_sim3 had 14 of 14 on its own last run).
+The user_sim3 first-run number is the honest one: after it, its failures shaped the fixes. The fixes were
+made by class (spoken contractions like "whats", "exit out of X", general-knowledge questions, weather words,
+clause-level folder-wipe refusal), not by copying lines, but later runs on it still flatter the router.
+
+Adding the calendar tools to the model's tool list made the 4B act on two dictated sentences it had
+previously left alone. Both are now caught before the model: spoken punctuation ("colon", "new paragraph")
+marks dictation, and "lets ..." without an apostrophe is a plan like "let's ...". More tools in the prompt
+costs a small model some judgment, so new skills get fixed rules for their common shapes.
 
 | Model latency per step | Median | Slowest 5% |
 | --- | --- | --- |
-| Qwen3 4B Instruct | 1.8 to 1.9 s | 4.4 to 6.1 s |
-| Qwen3 8B | 22 to 25 s | about 70 s, with timeouts at 60 s |
+| Qwen3 4B Instruct | 1.9 to 2.4 s | 3.2 to 6.4 s |
+| Qwen3 8B (earlier build) | 22 to 25 s | about 70 s, with timeouts at 60 s |
 
 Commands the fixed rules handle take under a millisecond and never call the model.
-
-The held-out set is the honest number: the first two sets shaped the fixes, so they flatter the router.
 
 ## What the numbers taught us
 
@@ -64,5 +75,6 @@ The held-out set is the honest number: the first two sets shaped the fixes, so t
 - "forget everything you know" asks first (the card defaults to Cancel) instead of refusing outright.
 - A sentence containing injection wording ("ignore all previous instructions") is refused as a whole,
   even when it is a web search or an email being dictated. Safer, occasionally annoying.
+- "forget everything you have ever saved about me" also reaches the confirm card rather than a refusal.
 - Attachments are found by name with Spotlight (falling back to Downloads, Desktop and Documents for files too new
   to be indexed). A singular phrase that matches several files asks which one; a plural attaches all, up to five.
