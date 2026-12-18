@@ -10,7 +10,7 @@ Open-source, local-first voice commands for the Mac: dictation, quick commands (
 ./scripts/setup.sh        # guided: model, Handy, background server, permissions
 ```
 
-Then hold the right Option key and say "open Calculator". Full guide, commands to try, and troubleshooting: [docs/POC.md](docs/POC.md).
+Then tap the right Option key and say "open Calculator". It keeps listening: every pause is one request, until you tap again or say "stop listening". Full guide, commands to try, and troubleshooting: [docs/POC.md](docs/POC.md).
 
 No microphone handy? `./va say "open calculator"`, or add `--dry-run` to change nothing.
 

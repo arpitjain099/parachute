@@ -25,6 +25,8 @@ const POPOVER: (f64, f64) = (380.0, 600.0);
 // Tall enough for a six-line answer; the pill sits at the bottom and the window ignores clicks.
 const PILL: (f64, f64) = (640.0, 260.0);
 const CONFIRM: (f64, f64) = (460.0, 620.0);
+// The session bar under the menu bar: state, what it heard, pause and stop. Clickable.
+const ORB: (f64, f64) = (560.0, 56.0);
 
 
 struct Server(Mutex<Option<Child>>);
@@ -54,6 +56,14 @@ fn get_json(path: &str) -> Option<serde_json::Value> {
         .ok()?
         .into_json()
         .ok()
+}
+
+/// Starts, pauses or ends a session (prototype/session.py).
+fn session(action: &str) {
+    let _ = agent()
+        .post(&format!("{}/api/session", base()))
+        .set("Origin", &base())
+        .send_json(serde_json::json!({ "action": action }));
 }
 
 fn log_path() -> PathBuf {
@@ -122,6 +132,18 @@ fn build_window(app: &AppHandle, label: &str) -> tauri::Result<WebviewWindow> {
             .focused(false)
             .visible_on_all_workspaces(true)
             .visible(false),
+        "orb" => b
+            .title("Voice Agent: session")
+            .inner_size(ORB.0, ORB.1)
+            .decorations(false)
+            .transparent(true)
+            .shadow(false)
+            .resizable(false)
+            .always_on_top(true)
+            .skip_taskbar(true)
+            .focused(false)
+            .visible_on_all_workspaces(true)
+            .visible(false),
         "confirm" => b
             .title("Voice Agent: confirm")
             .inner_size(CONFIRM.0, CONFIRM.1)
@@ -178,6 +200,8 @@ fn place(w: &WebviewWindow, size: (f64, f64), at: &str) {
         let (ww, wh) = (size.0 * scale, size.1 * scale);
         let (x, y) = if at == "bottom" {
             (ox + (mw - ww) / 2.0, oy + mh - wh - 110.0 * scale)
+        } else if at == "top" {
+            (ox + (mw - ww) / 2.0, oy + 30.0 * scale)
         } else {
             (ox + mw - ww - 20.0 * scale, oy + 40.0 * scale)
         };
@@ -197,9 +221,25 @@ fn any_main_window_visible(app: &AppHandle) -> bool {
 fn watch(app: AppHandle) {
     let mut pill_on = false;
     let mut confirm_on = false;
+    let mut orb_on = false;
     loop {
         thread::sleep(Duration::from_millis(250));
         let Some(ui) = get_json("/api/ui") else { continue };
+        let want_orb = ui["session"]["state"].as_str().map(|s| s != "off").unwrap_or(false);
+        if want_orb != orb_on {
+            let a = app.clone();
+            let _ = app.run_on_main_thread(move || {
+                if let Some(o) = a.get_webview_window("orb") {
+                    if want_orb {
+                        place(&o, ORB, "top");
+                        let _ = o.show();
+                    } else {
+                        let _ = o.hide();
+                    }
+                }
+            });
+            orb_on = want_orb;
+        }
         let has_prompt = !ui["prompt"].is_null();
         let phase = ui["phase"].as_str().unwrap_or("idle").to_string();
         let want_pill = phase != "idle" && !has_prompt;
@@ -333,6 +373,8 @@ fn main() {
             let menu = Menu::with_items(
                 app,
                 &[
+                    &MenuItem::with_id(app, "talk", "Start or end a session (tap Right Option)", true, None::<&str>)?,
+                    &PredefinedMenuItem::separator(app)?,
                     &MenuItem::with_id(app, "settings", "Settings...", true, None::<&str>)?,
                     &MenuItem::with_id(app, "onboarding", "Set up again", true, None::<&str>)?,
                     &PredefinedMenuItem::separator(app)?,
@@ -345,6 +387,9 @@ fn main() {
                 .menu(&menu)
                 .show_menu_on_left_click(false)
                 .on_menu_event(|app, event| match event.id().as_ref() {
+                    "talk" => {
+                        thread::spawn(|| session("toggle"));
+                    }
                     "settings" => show_main(app, "settings"),
                     "onboarding" => show_main(app, "onboarding"),
                     "quit" => {
@@ -381,7 +426,7 @@ fn main() {
                     .unwrap_or(true);
                 let h = handle.clone();
                 let _ = handle.run_on_main_thread(move || {
-                    for l in ["pill", "confirm", "popover"] {
+                    for l in ["pill", "confirm", "popover", "orb"] {
                         let _ = window(&h, l);
                     }
                     if !onboarded {

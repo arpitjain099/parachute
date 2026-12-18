@@ -29,7 +29,8 @@ Prerequisite: [Handy](https://handy.computer) 0.10 or newer, opened once so it h
 | Key | What happens |
 | --- | --- |
 | Handy's normal hotkey | Dictation, exactly as before. |
-| Hold the right Option key (Handy's post-processing hotkey; setup sets it unless you picked your own) | Command mode. Nothing is pasted; the result shows as a notification. |
+| Tap the right Option key | Starts a session. A small bar under the menu bar shows what it heard. Just talk: every pause is one request. Say "pause", press the pause button, or tap again to stop. It ends by itself after five quiet minutes. |
+| Hold Handy's post-processing hotkey (Option+Shift+Space unless you picked your own) | One command. Nothing is pasted; the result shows as a notification. |
 
 Things to say:
 

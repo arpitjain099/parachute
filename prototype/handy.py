@@ -137,6 +137,9 @@ def settings_status(port: int) -> Tuple[bool, List[str]]:
         problems.append("no model set for Custom")
     if s.get("post_process_selected_prompt_id") != PROMPT_ID:
         problems.append("the Voice Agent prompt is not selected")
+    cmd = (s.get("bindings") or {}).get("transcribe_with_post_process") or {}
+    if isinstance(cmd, dict) and cmd.get("current_binding") == SESSION_KEY:
+        problems.append("Handy holds Right Option, which now starts a session")
     return not problems, problems
 
 
@@ -156,8 +159,8 @@ def dictation_hotkey() -> str:
         return ""
 
 
-OLD_COMMAND_HOTKEY = "option+shift+space"  # Handy's default
-COMMAND_HOTKEY = "option_right"
+COMMAND_HOTKEY = "option+shift+space"  # Handy's default
+SESSION_KEY = "option_right"  # tapped to start a session; va-listen owns it, so Handy must not
 
 
 def configure(port: int) -> str:
@@ -192,10 +195,11 @@ def configure(port: int) -> str:
     prompts[:] = [p for p in prompts if p.get("id") != PROMPT_ID]
     prompts.append({"id": PROMPT_ID, "name": PROMPT_NAME, "prompt": "${output}"})
     s["post_process_selected_prompt_id"] = PROMPT_ID
-    # One key to hold for commands. Right Option is almost never part of a shortcut, so it
-    # does not fire by accident. A hotkey the user picked themselves is left alone.
+    # A tap of Right Option starts a session (va-listen hears it). Older versions bound it in
+    # Handy for hold-to-talk, which would now fire both; move that back to Handy's default.
+    # A hotkey the user picked themselves is left alone.
     cmd = s.get("bindings", {}).get("transcribe_with_post_process")
-    if isinstance(cmd, dict) and cmd.get("current_binding") in (None, "", OLD_COMMAND_HOTKEY):
+    if isinstance(cmd, dict) and cmd.get("current_binding") in (None, "", SESSION_KEY):
         cmd["current_binding"] = COMMAND_HOTKEY
 
     tmp = SETTINGS.with_suffix(".tmp")

@@ -50,7 +50,8 @@
   <div class="err banner" id="err" hidden></div>
 
   <div class="hot" id="hot">
-    <div><span>Do something</span><span id="hk-cmd"></span></div>
+    <div id="hk-sess-row"><span>Talk (tap)</span><span id="hk-sess"></span></div>
+    <div><span>One command (hold)</span><span id="hk-cmd"></span></div>
     <div><span>Just type</span><span id="hk-dict"></span></div>
   </div>
 
@@ -98,6 +99,8 @@ async function refreshState() {
   const st = await api("/api/state");
   model = (st.brain && st.brain.model) || "";
   hotkeys = st.hotkeys || {};
+  $("#hk-sess-row").hidden = !hotkeys.session;
+  $("#hk-sess").innerHTML = keycaps(hotkeys.session) || "";
   $("#hk-cmd").innerHTML = keycaps(hotkeys.command) || '<span class="dim">Not set</span>';
   $("#hk-dict").innerHTML = keycaps(hotkeys.dictation) || '<span class="dim">Handy default</span>';
   renderHeader();
@@ -106,7 +109,7 @@ async function refreshState() {
 async function refreshActivity() {
   const a = await api("/api/activity");
   const items = a.items || [];
-  if (!items.length) { els.list.innerHTML = '<div class="empty">Nothing yet this session. Hold the hotkey and say something.</div>'; return; }
+  if (!items.length) { els.list.innerHTML = '<div class="empty">Nothing yet. Tap the key and say something.</div>'; return; }
   els.list.innerHTML = items.map((it) => {
     const [ic, tone] = ACTIVITY_LOOK[it.kind] || ACTIVITY_LOOK.other;
     let act = "";

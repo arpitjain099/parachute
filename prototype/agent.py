@@ -250,7 +250,9 @@ class Agent:
 
     # ------------------------------------------------------------ entry
 
-    def handle(self, utterance: str) -> AgentRunResult:
+    def handle(self, utterance: str, context: str = "") -> AgentRunResult:
+        """context: earlier turns of a session ("make it bigger" needs to know what "it" is)."""
+        self.context = context
         started = time.perf_counter()
         res = AgentRunResult(utterance=utterance, source="none")
         try:
@@ -451,8 +453,10 @@ class Agent:
         res.source = "llm"
         messages: List[Dict[str, Any]] = [
             {"role": "system", "content": self.system_prompt(utterance)},
-            {"role": "user", "content": utterance},
         ]
+        if getattr(self, "context", ""):
+            messages.append({"role": "system", "content": self.context})
+        messages.append({"role": "user", "content": utterance})
         tools = TOOL_SPECS + PSEUDO_SPECS
         seen: set = set()
         tainted = False  # set once email, file or reminder text is in the context

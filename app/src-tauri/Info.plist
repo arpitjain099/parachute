@@ -6,6 +6,8 @@
   <false/>
   <key>NSAppleEventsUsageDescription</key>
   <string>Voice Agent controls Finder, Reminders, Contacts, Music and Chrome when you ask it to, and asks before anything risky.</string>
+  <key>NSMicrophoneUsageDescription</key>
+  <string>Voice Agent listens only while a session is on (the bar at the top of the screen shows it). Speech is turned into text on this Mac.</string>
   <key>NSContactsUsageDescription</key>
   <string>Voice Agent looks up people you mention, like "email Sarah".</string>
   <key>NSRemindersUsageDescription</key>

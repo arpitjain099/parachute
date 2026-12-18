@@ -14,6 +14,8 @@ Voice Agent.app
   Contents/MacOS/va-mac-cua           mac-cua (Apache-2.0), frozen with Python 3.13; the server starts it
                                       for app control and talks MCP to it over stdin and stdout
   Contents/Resources/licenses/mac-cua its LICENSE and SOURCE.md (commit, our patch)
+  .../prototype/bin/va-listen         session listener (Swift, ours): mic, pause detection,
+                                      speech score, Right Option tap; bundled inside the server
 ```
 
 `app/build-server.sh` builds both binaries (mac-cua through `app/build-mac-cua.sh`, which
@@ -30,6 +32,7 @@ server, then `references/mac-cua` in a development checkout.
 | settings | `/app/settings.html` | 1040 x 700 | Opened from the popover or the tray menu |
 | pill | `/app/pill.html` | 560 x 96 | Bottom centre, transparent, always on top, ignores the mouse. Shown while `phase` is not `idle` and there is no prompt |
 | confirm | `/app/confirm.html` | 460 x 620 | Top right, always on top, takes focus. Shown while `prompt` is not null |
+| orb | `/app/orb.html` | 560 x 56 | Top centre under the menu bar, always on top, never takes focus, clickable. Shown while `session.state` is not `off`; has pause/play and stop |
 
 The shell polls `GET /api/ui` every 250 ms and shows or hides `pill` and
 `confirm` itself. Pages may also call these shell commands when
@@ -58,9 +61,13 @@ are unchanged.
   "message": "Moved 14 files to Trash.",
   "cloud": "",
   "paused": false,
-  "prompt": null
+  "prompt": null,
+  "session": { "state": "off | listening | paused", "speaking": false, "heard": "open calculator", "error": "" }
 }
 ```
+
+`session` is absent when session mode is off (not macOS, dry run, or
+`session.enabled: false` in config).
 
 `done`, `error` and `cancelled` fall back to `idle` about 4 seconds after they
 are set. `cloud` is the cloud host (for example `openrouter.ai`) when a cloud
@@ -110,6 +117,23 @@ Newest first, this session only, at most 30:
 `undo` is true only on the newest undoable item. `memory_id` is set on a
 "Remembered ..." item so the popover can offer Forget.
 
+### `POST /api/session`
+
+```json
+{ "action": "start | stop | pause | resume | toggle" }   -> the session snapshot
+```
+
+409 when there is no session. A session works like this: `va-listen` keeps the mic
+closed until a session starts. While listening it cuts speech at each pause
+(about 0.8 s), scores each clip with Apple's sound classifier so a door or music
+is dropped, and the server transcribes the clip with the Handy CLI
+(`--transcribe-file`). Each clip is one request. Requests that arrive while one is
+running wait their turn; "stop" or "cancel" stops the running one. A request
+within three minutes of the last one gets the last few turns as context, so "make
+it shorter" works. Spoken yes/no or a name answers an open confirm or choose card.
+"pause" and "stop listening" control the session itself. Clips are deleted after
+transcription; nothing is recorded outside a session.
+
 ### `POST /api/undo`, `POST /api/pause`, `POST /api/config`
 
 ```json
@@ -130,7 +154,8 @@ While paused, commands from Handy are ignored (dictation is unaffected).
   "done": false,
   "ram_gb": 32, "recommended": "qwen3:8b",
   "handy": { "installed": true, "running": true, "version": "0.10.3", "connected": false,
-             "command_hotkey": "option_right", "dictation_hotkey": "shift_left+space" },
+             "session_key": "option_right",
+             "command_hotkey": "option+shift+space", "dictation_hotkey": "shift_left+space" },
   "ollama": { "installed": true, "running": true },
   "brain": { "model": "qwen3:4b-instruct", "cloud": "" },
   "models": [ ...same as /api/state... ], "downloads": { ...same as /api/state... }

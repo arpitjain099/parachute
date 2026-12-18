@@ -21,6 +21,8 @@ mkdir -p "$OUT" "$WORK"
 
 # The EventKit calendar helper ships inside the server as prototype/bin/va-calendar.
 swiftc -O -o "$WORK/va-calendar" prototype/helpers/calendar.swift
+# The session listener (mic, pauses, Right Option tap) ships the same way as prototype/bin/va-listen.
+swiftc -O -o "$WORK/va-listen" prototype/helpers/listen.swift
 
 "$PY" -m PyInstaller --noconfirm --clean --onefile \
   --name voice-agent-server \
@@ -35,6 +37,7 @@ swiftc -O -o "$WORK/va-calendar" prototype/helpers/calendar.swift
   --add-data "$PWD/prototype/skills/gmail_attach.js:prototype/skills" \
   --add-data "$PWD/models.json:." \
   --add-binary "$PWD/$WORK/va-calendar:prototype/bin" \
+  --add-binary "$PWD/$WORK/va-listen:prototype/bin" \
   app/server_entry.py
 
 cp "$WORK/dist/voice-agent-server" "$OUT/voice-agent-server-$TRIPLE"

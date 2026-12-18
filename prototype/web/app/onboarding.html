@@ -108,7 +108,7 @@ function vWelcome() {
   return `<section class="welcome">
     <div class="badge" aria-hidden="true"><i style="height:26px"></i><i style="height:44px"></i><i style="height:60px"></i><i style="height:44px"></i><i style="height:26px"></i></div>
     <h1>Hi. Just talk to your Mac.</h1>
-    <p>Hold a key, say what you want done, let go. I open apps, find files, write emails and set reminders. Everything runs on this Mac, and I check with you before anything risky.</p>
+    <p>Tap a key and talk. Every pause is one request. I open apps, find files, write emails and set reminders. Everything runs on this Mac, and I check with you before anything risky.</p>
     ${nextBtn("Set up in about a minute")}
     <div class="dim" style="font-size:13px">Free and open source. No account needed.</div></section>`;
 }
@@ -215,14 +215,14 @@ function vTry() {
     else if (dl.error) dlRow = `<div class="msgline err" role="alert">Download of ${esc(nm)} failed: ${esc(dl.error)} <button class="btn btn-link" data-a="retrydl">Try again</button></div>`;
     else dlRow = `<div class="dlrow">${icon("check", 16, 2.5)}<span>${esc(nm)} is ready.</span></div>`;
   }
-  const lede = pulling && dl && dl.running ? `Simple commands already work while ${esc(m ? m.display_name : pulling)} downloads in the background.` : "Hold the hotkey, say a command, let go.";
+  const lede = pulling && dl && dl.running ? `Simple commands already work while ${esc(m ? m.display_name : pulling)} downloads in the background.` : (h.session_key ? "Tap the key once, then just talk. Each pause is one command." : "Hold the hotkey, say a command, let go.");
   let result = "";
   if (tried.found) result = `<div class="result" role="status">${icon("check", 18, 2.5)}<span class="ellipsis">${esc(tried.found)}</span><span class="dim" style="font-size:13px;white-space:nowrap">It worked</span></div>`;
   else if (tried.sample) result = `<div class="result${tried.sample.bad ? " bad" : ""}" role="status">${icon(tried.sample.bad ? "alert" : "check", 18, 2.5)}<span class="ellipsis">${esc(tried.sample.text)}</span>${tried.sample.meta ? `<span class="dim" style="font-size:13px;white-space:nowrap">${esc(tried.sample.meta)}</span>` : ""}</div>`;
-  const hotkey = h.command_hotkey ? keycaps(h.command_hotkey, "lg") : '<span class="dim">your command hotkey</span>';
+  const hotkey = (h.session_key || h.command_hotkey) ? keycaps(h.session_key || h.command_hotkey, "lg") : '<span class="dim">your command hotkey</span>';
   const body = `${dlRow}
     <div class="tryfield">
-      <div class="trow">Hold ${hotkey} and say</div>
+      <div class="trow">${h.session_key ? "Tap" : "Hold"} ${hotkey} and say</div>
       <div class="say">\u201COpen Calculator\u201D</div>
       ${result || (tried.busy ? `<div class="listening">${icon("spinner", 16, 2.5, 'class="spin"')}Running the sample...</div>` : `<div class="listening"><span class="wave" aria-hidden="true" style="height:14px"><i style="height:7px"></i><i style="height:13px"></i><i style="height:10px"></i><i style="height:13px"></i><i style="height:7px"></i></span>Listening for your first command...</div>`)}
       ${tried.found ? "" : `<button class="btn" data-a="sample" ${tried.busy ? "disabled" : ""}>No mic? Play a sample</button>`}

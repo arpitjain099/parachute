@@ -105,7 +105,7 @@ def run_checks(cfg: Dict[str, Any]) -> List[Check]:
         checks.append((OK if ok else FAIL, "Handy settings", "pointed at Voice Agent" if ok else "; ".join(problems),
                        "" if ok else "Run: ./va handy connect"))
         if ok:
-            checks.append((OK, "Hotkeys", f"commands: {handy.command_hotkey()}   dictation: {handy.dictation_hotkey()}", ""))
+            checks.append((OK, "Hotkeys", f"talk: tap Right Option   one command: {handy.command_hotkey()}   dictation: {handy.dictation_hotkey()}", ""))
 
     # Browser
     chrome = Path("/Applications/Google Chrome.app").exists()

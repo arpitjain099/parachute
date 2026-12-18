@@ -261,7 +261,7 @@ def connect_handy(cfg: Dict[str, Any], assume_yes: bool = False) -> bool:
     print(handy.configure(port))
     if was_running or ask("Open Handy now?", True, assume_yes):
         handy.launch_handy()
-    print(f"Command hotkey: {handy.command_hotkey()}  (dictation stays on {handy.dictation_hotkey() or 'its usual key'})")
+    print(f"Talk: tap Right Option. One command: hold {handy.command_hotkey()}  (dictation stays on {handy.dictation_hotkey() or 'its usual key'})")
     return True
 
 
@@ -523,7 +523,7 @@ def cmd_setup(args: argparse.Namespace, cfg: Dict[str, Any]) -> int:
         hk = handy.command_hotkey()
         print(f"""
 Ready. Try it:
-  1. Hold {hk} and say "open Calculator".
+  1. Tap Right Option and say "open Calculator" (or hold {hk} for one command).
   2. Then "volume thirty", "remind me to stretch in ten minutes" (asks first), "email John about lunch".
   Dictation hotkey ({handy.dictation_hotkey() or 'your usual key'}) still types text as before.
   No mic needed to test: ./va say "open calculator"   (add --dry-run to change nothing)

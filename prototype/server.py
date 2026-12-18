@@ -16,6 +16,7 @@ import queue
 import re
 import shutil
 import subprocess
+import sys
 import threading
 import time
 import traceback
@@ -96,8 +97,10 @@ class LocalHTTPServer(ThreadingHTTPServer):
 
 
 class Job:
-    def __init__(self, utterance: str, wait: bool, fn: Any = None):
+    def __init__(self, utterance: str, wait: bool, fn: Any = None, context: str = ""):
         self.utterance = utterance
+        self.context = context  # earlier turns of a session, for follow-ups
+        self.report = not wait
         self.fn = fn  # a callable runs on the worker instead of the agent (undo from the app)
         self.done = threading.Event() if wait else None
         self.result: Optional[AgentRunResult] = None
@@ -116,6 +119,7 @@ class AgentService:
         self.dest = config_mod.llm_destination(cfg)
         LOG_DIR.mkdir(parents=True, exist_ok=True)
         self.log_path = LOG_DIR / "agent.jsonl"
+        self.session: Any = None  # session mode (prototype/session.py), set by serve()
         self.worker = threading.Thread(target=self._loop, name="agent-worker", daemon=True)
         self.worker.start()
         self._warm()
@@ -126,7 +130,9 @@ class AgentService:
         keep = str(self.cfg.get("llm", {}).get("keep_alive", "10m"))
         threading.Thread(target=ollama_keep_alive, args=(self.cfg, keep), name="warm", daemon=True).start()
 
-    def submit(self, utterance: str, wait: bool = False) -> Optional[Job]:
+    def submit(self, utterance: str, wait: bool = False, interrupt: bool = True, context: str = "") -> Optional[Job]:
+        """interrupt: a new command replaces the running one (a deliberate key press). In a session the
+        mic also hears asides, so speech waits its turn and only "stop" interrupts."""
         if self.live.paused and not wait:
             return None  # paused from the menu bar: ignore commands, dictation is unaffected
         key = utterance.strip().lower()
@@ -135,11 +141,13 @@ class AgentService:
             return None  # duplicate delivery of the same transcript
         self._recent = {k: t for k, t in self._recent.items() if now - t < 10}
         self._recent[key] = now
-        if self.busy:  # the newest command wins: stop the one running and drop any waiting
+        stop_words = CANCEL_PHRASES | {"stop it", "stop that", "cancel that"}
+        if self.busy and (interrupt or key.strip(" .!?,") in stop_words):  # the newest command wins
             self.stop_current()
-            if key.strip(" .!?,") in CANCEL_PHRASES | {"stop it", "stop that", "cancel that"}:
+            if key.strip(" .!?,") in stop_words:
                 return None  # "stop" only stops
-        job = Job(utterance, wait)
+        job = Job(utterance, wait or not interrupt, context=context)
+        job.report = not wait  # a session's command is still shown/notified like a hotkey one
         try:
             self.jobs.put_nowait(job)
         except queue.Full:
@@ -198,7 +206,7 @@ class AgentService:
             self.busy = True
             self.live.started(job.utterance, self.dest)
             try:
-                res = self.agent.handle(job.utterance)
+                res = self.agent.handle(job.utterance, context=job.context)
             except Exception as e:  # keep serving after a bug
                 traceback.print_exc()
                 res = AgentRunResult(utterance=job.utterance, source="error", error=str(e), message=f"Internal error: {e}")
@@ -210,9 +218,9 @@ class AgentService:
                 self._warm()
             problem = bool(res.error) or any((not r.ok) and r.blocked_reason != "declined by user" for r in res.results)
             self.live.finished(res, problem)
-            if job.done is None:
+            if job.report:
                 self.notify(res.message, problem=problem)
-            else:
+            if job.done is not None:
                 job.done.set()
             print(f"[{time.strftime('%H:%M:%S')}] {res.source:<12} {job.utterance!r} -> {res.message}  ({res.latency_ms:.0f} ms)", flush=True)
 
@@ -280,6 +288,7 @@ class SettingsAPI:
             "done": bool(cfg.get("onboarded")), "ram_gb": ram, "recommended": rec,
             "handy": {"installed": h_installed, "running": h_installed and handy.running(),
                       "version": handy.version() if h_installed else "", "connected": connected,
+                      "session_key": "option_right" if self.service.session else "",
                       "command_hotkey": handy.command_hotkey() if h_installed else "",
                       "dictation_hotkey": handy.dictation_hotkey() if h_installed else ""},
             "ollama": {"installed": ollama_installed, "running": ollama_running},
@@ -386,7 +395,7 @@ class SettingsAPI:
         return {
             "ram_gb": doctor.ram_gb(), "ollama": ollama, "models": models, "downloads": self.downloads.state,
             "brain": {"model": cfg["llm"]["model"], "base_url": cfg["llm"]["base_url"], "cloud": self.service.dest},
-            "hotkeys": {"command": handy.command_hotkey(), "dictation": handy.dictation_hotkey()},
+            "hotkeys": {"session": "option_right" if self.service.session else "", "command": handy.command_hotkey(), "dictation": handy.dictation_hotkey()},
             "checks": checks, "dry_run": bool(cfg.get("dry_run")),
             "log_transcripts": bool(cfg.get("log_transcripts")),
             "confirm_timeout_s": int(cfg.get("confirm_timeout_s", 90)),
@@ -459,6 +468,15 @@ class SettingsAPI:
             return self.onboarding_post(path, body)
         if path in ("/api/ui/answer", "/api/pause", "/api/undo", "/api/config"):
             return self.app_post(path, body)
+        if path == "/api/session":
+            s = self.service.session
+            if s is None:
+                return 409, {"error": "session mode is off in this server"}
+            try:
+                s.control(str(body.get("action") or ""))
+            except ValueError:
+                return 400, {"error": "action must be start, stop, pause, resume or toggle"}
+            return 200, s.snapshot()
 
         tag = str(body.get("tag") or "").strip()
         if path == "/api/models/use":
@@ -566,7 +584,9 @@ def make_handler(service: AgentService, port: int):
             elif path == "/api/memory":
                 self._send(200, settings.memory_state())
             elif path == "/api/ui":
-                self._send(200, service.live.snapshot())
+                snap = service.live.snapshot()
+                snap["session"] = service.session.snapshot() if service.session is not None else None
+                self._send(200, snap)
             elif path == "/api/activity":
                 self._send(200, {"items": service.live.activity_list()})
             elif path == "/api/onboarding":
@@ -624,6 +644,11 @@ def serve(cfg: Dict[str, Any], agent: Any, notify: bool = True, live: Optional[L
     if host not in ("127.0.0.1", "localhost", "::1"):
         raise SystemExit("Refusing to listen on a non-loopback address.")
     service = AgentService(cfg, agent, notify=notify, live=live)
+    if cfg.get("session", {}).get("enabled", True) and sys.platform == "darwin" and not cfg.get("dry_run"):
+        from .session import Session
+
+        service.session = Session(service)
+        service.session.ensure()  # watches for a Right Option tap; the mic stays closed until a session starts
     try:
         httpd = LocalHTTPServer((host, port), make_handler(service, port))
     except OSError as e:

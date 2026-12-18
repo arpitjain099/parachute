@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Voice Agent session</title>
+<link rel="stylesheet" href="app.css">
+<style>
+  html, body { background: transparent; overflow: hidden; margin: 0; }
+  body { cursor: default; user-select: none; -webkit-user-select: none; }
+  .bar {
+    position: fixed; top: 6px; left: 50%; transform: translateX(-50%);
+    display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 6px 0 8px; box-sizing: border-box;
+    max-width: calc(100% - 12px); border-radius: 20px; background: #0C0D11; border: 1px solid var(--line);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, .45);
+  }
+  .orb { width: 24px; height: 24px; border-radius: 50%; flex: none;
+         background: radial-gradient(circle at 35% 30%, #A7F3DF, #6EE7C5 45%, #2C8F7A 100%);
+         box-shadow: 0 0 0 0 rgba(110, 231, 197, .5); transition: transform .15s ease-out, filter .2s; }
+  .bar.speaking .orb { animation: talk 0.9s ease-in-out infinite; }
+  .bar.working .orb { animation: spin 1.2s linear infinite; background: conic-gradient(#6EE7C5, #9DB8FF, #6EE7C5); }
+  .bar.paused .orb { filter: grayscale(1) brightness(.6); }
+  @keyframes talk { 0%,100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(110,231,197,.45) } 50% { transform: scale(1.12); box-shadow: 0 0 0 7px rgba(110,231,197,0) } }
+  @keyframes spin { to { transform: rotate(360deg) } }
+  .state { font-size: 13px; font-weight: 600; color: var(--text); white-space: nowrap; }
+  .heard { font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 320px; }
+  .heard:empty { display: none; }
+  .bar.warn { border-color: var(--amber-line); }
+  .bar.warn .heard { color: var(--amber); }
+  button { all: unset; width: 28px; height: 28px; border-radius: 14px; display: flex; align-items: center; justify-content: center;
+           color: var(--text2); cursor: pointer; flex: none; }
+  button:hover { background: var(--hover2); color: var(--text); }
+  button:focus-visible { outline: 2px solid var(--blue); }
+  #stop { color: var(--red); }
+</style>
+</head>
+<body>
+<div class="bar" id="bar" role="status" aria-live="polite">
+  <span class="orb" aria-hidden="true"></span>
+  <span class="state" id="state">Listening</span>
+  <span class="heard" id="heard"></span>
+  <button id="pause" title="Pause listening (the conversation is kept)" aria-label="Pause listening"></button>
+  <button id="stop" title="End the session" aria-label="End the session"></button>
+</div>
+<script src="app.js"></script>
+<script>
+const bar = $("#bar"), stateEl = $("#state"), heard = $("#heard"), pauseBtn = $("#pause"), stopBtn = $("#stop");
+const PAUSE = "M8 5v14M16 5v14", PLAY = "M7 5l12 7-12 7z", STOP = "M6 6h12v12H6z";
+stopBtn.innerHTML = icon(STOP, 14, 2.4);
+let paused = null;
+
+function render(u) {
+  const s = u.session || { state: "off" };
+  const working = u.phase === "working";
+  bar.classList.toggle("paused", s.state === "paused");
+  bar.classList.toggle("speaking", s.state === "listening" && !!s.speaking);
+  bar.classList.toggle("working", working && s.state !== "paused");
+  bar.classList.toggle("warn", !!s.error);
+  stateEl.textContent = s.state === "paused" ? "Paused" : working ? "Working" : s.speaking ? "Hearing you" : "Listening";
+  heard.textContent = s.error || (working ? u.utterance : s.heard) || "";
+  heard.title = heard.textContent;
+  if (paused !== (s.state === "paused")) {
+    paused = s.state === "paused";
+    pauseBtn.innerHTML = icon(paused ? PLAY : PAUSE, 14, 2.4);
+    pauseBtn.title = paused ? "Keep listening" : "Pause listening (the conversation is kept)";
+    pauseBtn.setAttribute("aria-label", paused ? "Keep listening" : "Pause listening");
+  }
+}
+
+pauseBtn.addEventListener("click", () => api("/api/session", { action: paused ? "resume" : "pause" }).catch(() => {}));
+stopBtn.addEventListener("click", () => api("/api/session", { action: "stop" }).catch(() => {}));
+
+poll(async () => { try { render(await api("/api/ui")); } catch (e) { /* the shell hides us */ } }, 200);
+</script>
+</body>
+</html>

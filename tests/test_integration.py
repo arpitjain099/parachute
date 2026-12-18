@@ -179,8 +179,15 @@ def test_configure_and_restore(handy_dir):
     s = json.loads(handy.SETTINGS.read_text())["settings"]
     assert s["other_setting"] == 42 and s["post_process_api_keys"]["openai"] == "sk-keep-me"
     assert any(p["prompt"] == "${output}" for p in s["post_process_prompts"])
-    assert s["bindings"]["transcribe_with_post_process"]["current_binding"] == "option_right"
+    assert s["bindings"]["transcribe_with_post_process"]["current_binding"] == "option+shift+space"
     assert s["bindings"]["transcribe"]["current_binding"] == "option+space"  # dictation untouched
+    # An install from before session mode bound Right Option in Handy; status flags it and
+    # configure moves it back to Handy's default.
+    raw = json.loads(handy.SETTINGS.read_text())
+    raw["settings"]["bindings"]["transcribe_with_post_process"]["current_binding"] = "option_right"
+    handy.SETTINGS.write_text(json.dumps(raw))
+    ok, problems = handy.settings_status(8765)
+    assert not ok and any("Right Option" in p for p in problems)
     handy.configure(8765)  # idempotent: one prompt, two backups
     s = json.loads(handy.SETTINGS.read_text())["settings"]
     assert sum(p["id"] == handy.PROMPT_ID for p in s["post_process_prompts"]) == 1

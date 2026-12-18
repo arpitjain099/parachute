@@ -221,7 +221,8 @@ function renderHotkeys() {
   const hk = (st && st.hotkeys) || {};
   const row = (t, d, k, fallback) => `<div class="setrow"><div class="grow"><div class="tt">${t}</div><div class="ss">${d}</div></div>${k ? keycaps(k) : `<span class="dim">${fallback}</span>`}</div>`;
   return `<div class="pane">${head("Hotkeys")}
-    ${row("Do something", "Hold, speak a command, release.", hk.command, "Not set")}
+    ${hk.session ? row("Talk", "Tap once, then just talk. Each pause is one command. Tap again, say \u201Cstop listening\u201D or press \u25A0 to end.", hk.session, "") : ""}
+    ${row("One command", "Hold, speak a command, release.", hk.command, "Not set")}
     ${row("Just type what I say", "Plain dictation from Handy. Never runs anything.", hk.dictation, "Handy default")}
     <div class="note">${icon("keys", 18)}<span>Hotkeys are changed in Handy, so dictation and commands never fight over a key. Change them there and this page picks it up.</span></div>
     <div><button class="btn" data-a="openhandy">Open Handy</button></div>
