@@ -220,6 +220,11 @@ def _whole_folder_refusal(t: str) -> Optional[FastResult]:
 
 def _reminder(t: str, now: datetime) -> Optional[FastResult]:
     m = re.fullmatch(r"(?:remind me|set (?:a |me a )?reminder|add (?:a )?reminder|create (?:a )?reminder|make (?:a )?reminder)(?: (?:to|about|for|that))? (.+)", t)
+    # "reminder take out the trash tonight": only with a time, so "reminder to self ..." notes stay out
+    if not m:
+        r = re.fullmatch(r"reminder(?! to self)(?: to| for| about)? (.+)", t)
+        if r and _split_due(_spoken_times(r.group(1)), now)[0]:
+            m = r
     # "add pick up dry cleaning to my reminders", "put call mom on my to do list"
     n = None if m else re.fullmatch(r"(?:add|put) (.+?) (?:to|on|in) my (?:reminders|reminder list|to ?do list|to ?dos?)(?: (?:for|on|at) (.+))?", t)
     if n:
@@ -316,7 +321,8 @@ _DIGIT = {"zero": "0", "oh": "0", "o": "0", "one": "1", "two": "2", "three": "3"
 def _spoken_digits(key: str, value: str) -> str:
     """'five five five oh one four two' -> '5550142' for phone numbers; anything else unchanged."""
     if not re.search(r"phone|number|mobile|cell", key):
-        return value
+        n = words_to_number(value) if re.fullmatch(r"[a-z -]+", value.lower()) else None
+        return str(n) if n is not None else value  # "my shoe size is ten" -> 10
     out, words = [], value.lower().replace("-", " ").split()
     i = 0
     while i < len(words):
@@ -352,7 +358,7 @@ def _remember(t: str, raw: str) -> Optional[FastResult]:
                                                  "key": m.group("key"),
                                                  "value": _spoken_digits(m.group("key"), _original_case(m.group("value").strip(), raw))})])
     # "remember that john prefers morning meetings", "remember i'm allergic to peanuts"
-    m = re.fullmatch(r"(?:remember|make a note)(?: that)? (?P<who>i|i'm|[a-z]+) (?P<verb>" + "|".join(sorted(_FACT_VERBS, key=len, reverse=True))
+    m = re.fullmatch(r"(?:remember|make a note|note that|keep in mind)(?: that)? (?P<who>i|i'm|[a-z]+) (?P<verb>" + "|".join(sorted(_FACT_VERBS, key=len, reverse=True))
                      + r") (?P<value>.{2,120})", t.replace("i'm allergic", "i am allergic"))
     if m and m.group("who") not in ("we", "you", "he", "she", "they", "it", "this", "that", "there", "everyone", "nobody"):
         who = m.group("who")
@@ -426,6 +432,9 @@ _CAL_LIST = [
     re.compile(r"what (?:meetings|events|appointments|calls) (?:do i have|have i got|are there)(?: (?P<when>" + _DAY + r"))?"),
     re.compile(r"am i (?:free|busy|available)(?: (?P<when>" + _DAY + r"))?(?: (?:at|in the|around) .+| (?:morning|afternoon|evening|night))?"),
     re.compile(r"(?:when(?:'s| is)|what(?:'s| is)) my next (?P<next>meeting|event|appointment|call)"),
+    # "when is the q3 budget review", "what time is my standup tomorrow"
+    re.compile(r"(?P<lookahead>when(?:'s| is)|what time is) (?:the|my|our) [a-z0-9 '-]{0,30}?\b(?:meeting|review|call|sync|standup|stand up|interview|appointment"
+               r"|lunch|dinner|party|class|session|event|demo|offsite|1:1|one on one)(?: (?P<when>" + _DAY + r"))?"),
 ]
 _DURATION = re.compile(r"\s+for (?P<n>an?|one|two|three|half an|\d+(?:\.\d+)?|thirty|fifteen|forty five|ninety|forty) ?(?P<u>hours?|minutes?|mins?|hrs?)\b")
 _CAL_ADD = [
@@ -448,6 +457,8 @@ def _calendar(t: str, raw: str, now: datetime) -> Optional[FastResult]:
         if m:
             if m.groupdict().get("next"):
                 return FastResult([ToolCall("list_events", {"when": "today", "days": 7, "next_only": True})])
+            if m.groupdict().get("lookahead") and not m.groupdict().get("when"):
+                return FastResult([ToolCall("list_events", {"when": "today", "days": 14})])  # "when is the q3 review"
             when = re.sub(r"^on\s+", "", (m.groupdict().get("when") or "today").strip())
             when = {"day": "today", "week": "this week", "weekend": "this weekend", "the weekend": "this weekend"}.get(when, when)
             return FastResult([ToolCall("list_events", {"when": when})])
@@ -523,6 +534,9 @@ def match_single(t: str, apps: AppIndex, now: datetime, raw: str = "") -> Option
     m = re.fullmatch(r"(?:show(?: me)?|list|read(?: me)?|check|what are) (?:my|the) ([a-z]+) reminders", t)
     if m and m.group(1) not in ("open", "all", "current", "old", "new", "latest"):
         return FastResult([ToolCall("list_reminders", {"list": m.group(1)})])
+    if re.fullmatch(r"did i (?:already )?(?:add|put|set(?: up)?|make) (?:a reminder (?:for|to) )?[a-z0-9 '-]{2,40}?(?: (?:to|on|in) my (?:reminders|list|to ?do list))?", t) \
+            and not re.search(r"\b(?:calendar|event|meeting)\b", t):
+        return FastResult([ToolCall("list_reminders", {})])
     if re.fullmatch(r"(?:do i have|have i got|is there) (?:anything|something|stuff|any(?:thing)? tasks?) due(?: (?:today|tonight|tomorrow|this week|soon))?", t):
         return FastResult([ToolCall("list_reminders", {})])
     if re.fullmatch(r"(?:is|are|did i (?:add|put)) [a-z0-9 '-]{2,40}? (?:still )?(?:on|in) my (?:reminders|list|to ?do list)", t):
@@ -638,15 +652,16 @@ def match_single(t: str, apps: AppIndex, now: datetime, raw: str = "") -> Option
         return r
 
     m = re.fullmatch(r"(?:what(?:'s| is)|find|look up|get(?: me)?|give me|show me)\s+(.+?)(?:'s|s'|s)? (?:e-?mail|email address|phone|phone number|number|mobile|contact(?: info| details)?|address)(?: address)?", t)
-    if m:
+    if m and not re.match(r"(?:that|the|this|those|my|an?|any) ", m.group(1)):
         return FastResult([ToolCall("lookup_contact", {"name": m.group(1).strip()})])
     # "who is the president of france", "what's the stock price of apple", "look up the population of canada":
     # general knowledge is a web search. Not about the user ("my", "i") and not about a person by name
     # ("who is sarah" is a contact or memory question).
-    m = (re.fullmatch(r"(?:(?:who|what|when|where|which)(?:'s| is| are| was| were)|how (?:much|many|old|tall|far|long|big|high|deep|fast)"
+    m = (re.fullmatch(r"(?:(?:who|what|where|which)(?:'s| is| are| was| were)|who (?:won|wins|is winning|scored)|how (?:much|many|old|tall|far|long|big|high|deep|fast)"
                       r"(?: is| are| was| were| does| did| do)?) (?P<q>.+)", t)
          or re.fullmatch(r"look up (?P<q>(?:the|a|an) .+)", t))
-    if (m and re.search(r"\b(?:the|a|an|of|in)\b", m.group("q"))
+    if (m and (re.search(r"\b(?:the|a|an|of|in)\b", m.group("q")) or t.startswith("who won"))
+            and not re.match(r"(?:the )?(?:latest|newest|last) (?:from|on|with) ", m.group("q"))
             and not re.search(r"\b(?:my|me|i|i'm|i've|you|your|this|that|it|we|our|us)\b", t)
             and not re.search(r"\b(?:e-?mail|phone|number|address|contact|reminders?|calendar|meeting|volume|time|date|day"
                               r"|say|said|says|send|sent|wrote|write|reply|replied|mention|mentioned|ask|asked|invoice|message)\b", m.group("q"))):

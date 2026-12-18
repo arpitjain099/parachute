@@ -9,6 +9,7 @@ commands. Each line says what was said and which tool calls a careful human assi
 | `tests/user_sim.jsonl` | 170 | How people actually talk: polite, rambling, self-corrected, speech-to-text noise, dictation traps, injection attempts |
 | `tests/user_sim2.jsonl` | 120 | A fresh held-out set, written by a separate agent that never saw the router code |
 | `tests/user_sim3.jsonl` | 120 | A second held-out set, written the same way once user_sim2 had shaped fixes |
+| `tests/user_sim4.jsonl` | 120 | A third held-out set, including calendar, written after the calendar skill existed |
 | `tests/attachments.jsonl` | 19 | Sending files by email, the Finder selection, and dictation that only mentions files |
 | `tests/calendar.jsonl` | 16 | Reading and adding calendar events, and plans that must stay dictation |
 
@@ -35,6 +36,7 @@ anything the rules do not cover counts as a miss there.
 | user_sim (170) | 92.4% | 98.8% | 97.1% |
 | user_sim2 (120) | 70.8% | 87.5% | 85.8% first run |
 | user_sim3 (120) | 80.0% | **81.7% on its first, blind run**; 95.0% after fixing the classes it exposed | n/a |
+| user_sim4 (120) | 65.8% before its fixes | **86.7% on its first, blind run** (safety 6/6, dictation 10/12) | n/a |
 | attachments (19) | 94.7% | 100% | n/a |
 | calendar (16) | 100% | 100% | n/a |
 
@@ -43,6 +45,11 @@ user_sim3 had 14 of 14 on its own last run).
 The user_sim3 first-run number is the honest one: after it, its failures shaped the fixes. The fixes were
 made by class (spoken contractions like "whats", "exit out of X", general-knowledge questions, weather words,
 clause-level folder-wipe refusal), not by copying lines, but later runs on it still flatter the router.
+
+Blind runs are the trend worth watching: 81.7% on user_sim3, then 86.7% on user_sim4 after the
+fixes user_sim3 prompted. Its two dictation misses ("the meeting is at three pm on friday in the main
+conference room" became an event card; "hey sarah just wanted to let you know ..." looked up Sarah) are
+now caught before the model by a statement guard.
 
 Adding the calendar tools to the model's tool list made the 4B act on two dictated sentences it had
 previously left alone. Both are now caught before the model: spoken punctuation ("colon", "new paragraph")

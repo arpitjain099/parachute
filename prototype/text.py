@@ -65,7 +65,7 @@ def normalize(utterance: str) -> str:
     t = re.sub(r"\s+dot\s+(com|org|net|io|ai|dev|app|co|edu|gov)\b", r".\1", t)
     # "notes dot text file", "report dot pdf": spoken file extensions
     t = re.sub(r"(?<=[a-z0-9])\s+dot\s+(?:text|t x t)\b", ".txt", t)
-    t = re.sub(r"(?<=[a-z0-9])\s+dot\s+(pdf|docx?|xlsx?|pptx?|csv|png|jpe?g|zip|md|key|pages|numbers|dmg)\b", r".\1", t)
+    t = re.sub(r"(?<=[a-z0-9])\s+dot\s+(txt|pdf|docx?|xlsx?|pptx?|csv|png|jpe?g|zip|md|key|pages|numbers|dmg)\b", r".\1", t)
     # speech-to-text often drops apostrophes: "whats", "im", "dont"
     t = re.sub(r"\b(what|that|where|who|how|there|here)s\b", r"\1's", t)
     t = re.sub(r"\b(do|does|did|is|are|was|were|has|have|could|would|should|ca)nt\b", r"\1n't", t)

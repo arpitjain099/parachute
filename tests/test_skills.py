@@ -556,3 +556,50 @@ def test_spoken_phone_number_keeps_every_digit():
 def test_move_a_named_file(text, path, dest):
     _, calls = run(text)
     assert ("move_files", {"paths": [path], "destination": dest}) in calls
+
+
+@pytest.mark.parametrize("text", [
+    "the meeting is at three pm on friday in the main conference room",
+    "hey sarah just wanted to let you know the invoice is attached",
+    "our standup got moved to ten tomorrow",
+    "reminder to self colon buy milk",
+])
+def test_statements_and_notes_are_dictation(text):
+    res, calls = run(text)
+    assert all(t == "no_action" for t, _ in calls)
+
+
+@pytest.mark.parametrize("text,tool,args", [
+    ("whats the latest from john", "gmail_search", {"query": "from:john"}),
+    ("find that flight email", "gmail_search", {"query": "flight"}),
+    ("did united airlines send my flight confirmation", "gmail_search", {"query": "from:united airlines flight confirmation"}),
+    ("when is the q3 budget review", "list_events", {"when": "today", "days": 14}),
+    ("who won the world cup", "web_search", {"query": "who won the world cup"}),
+    ("did i already add call dentist", "list_reminders", {}),
+    ("remember my shoe size is ten", "remember", {"subject": "me", "key": "shoe size", "value": "10"}),
+    ("the volume is too loud turn it down", "set_volume", {"change": "down"}),
+])
+def test_blind_set_four_classes(text, tool, args):
+    _, calls = run(text)
+    assert calls and calls[0] == (tool, args)
+
+
+def test_reminder_word_with_a_time():
+    _, calls = run("reminder take out the trash tomorrow at 8")
+    assert calls[0][0] == "create_reminder" and calls[0][1]["title"] == "Take out the trash"
+
+
+def test_note_that_with_a_fact_verb_remembers():
+    _, calls = run("note that alex prefers texts over calls")
+    assert calls[0][0] == "remember" and calls[0][1]["value"] == "texts over calls"
+
+
+@pytest.mark.parametrize("text,to,files", [
+    ("send taxes to sarah", "sarah.chen@example.com", ["~/Documents/taxes-2025.pdf"]),
+    ("draft an email to john at example dot com with notes dot txt attached", "john@example.com", ["~/Downloads/notes.txt"]),
+    ("mail the project plan to john with the subject plan", "john@example.com", ["~/Documents/project-plan.docx"]),
+])
+def test_attach_without_an_article(text, to, files):
+    _, calls = run(text)
+    compose = [a for t, a in calls if t == "gmail_compose"]
+    assert compose and compose[0]["to"] == to and compose[0]["attachments"] == files

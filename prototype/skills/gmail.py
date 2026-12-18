@@ -20,7 +20,8 @@ if TYPE_CHECKING:
 
 PROMPTS = Path(__file__).resolve().parent.parent / "prompts"
 
-TRIGGER = re.compile(r"\b(?:e-?mails?|gmail|inbox|mail)\b|^who (?:sent|e-?mailed|forwarded|mailed) (?:me|us)\b|^(?:reply|respond|write(?: back)?) to\b|^drop (?:a )?(?:line|note) to\b")
+TRIGGER = re.compile(r"\b(?:e-?mails?|gmail|inbox|mail)\b|^(?:did|has|have) [a-z ]{1,30}? (?:send|sent|e-?mailed|forwarded)\b"
+                     r"|^(?:what's the (?:latest|newest|last thing)|anything(?: new)?|any news) from\b|^who (?:sent|e-?mailed|forwarded|mailed) (?:me|us)\b|^(?:reply|respond|write(?: back)?) to\b|^drop (?:a )?(?:line|note) to\b")
 
 _PERSON = r"(?P<person>[a-z0-9@._' -]{1,40}?)"
 _CONN = (r"(?P<conn>about|regarding|re|saying|that|to say|and say|and tell (?:him|her|them)|asking(?: (?:him|her|them))?|"
@@ -58,6 +59,11 @@ SEARCH = [
     re.compile(r"^(?:find|show me|look for|get|pull up|search for|open)\s+(?:the\s+|an?\s+|my\s+|that\s+)?(?:e-?mails?|mail)\s+(?:from|about|with|regarding|on)\s+(?P<query>.+)$"),
     re.compile(r"^(?:find|search for|look for)\s+(?P<query>.+?)\s+in\s+(?:my\s+)?(?:e-?mail|gmail|inbox|mail)$"),
     re.compile(r"^(?:do i have|did i get) (?:any |an )?(?:new )?(?:e-?mails?|mail) (?P<query>(?:from|about) .+)$"),
+    # "did united airlines send my flight confirmation", "has john emailed me back"
+    re.compile(r"^(?:did|has|have) (?P<query>[a-z][a-z ]{1,30}?) (?:send|sent|e-?mail|e-?mailed|forward|forwarded) (?:me |us )?(?:my |the |an? |any )?(?P<topic>(?!(?:about|me|us)\b).+)$"),
+    # "what's the latest from john", "anything new from sarah", "find that flight email"
+    re.compile(r"^(?:what(?:'s| is) the (?:latest|newest|last thing)|anything(?: new)?|any news) (?P<query>from [a-z][a-z .'-]{1,30})$"),
+    re.compile(r"^(?:find|get|pull up|open|show me) (?:that|the|my) (?P<query>[a-z0-9 '-]{2,30}?) e-?mail$"),
     # "who sent me the flight confirmation"
     re.compile(r"^who (?:sent|e-?mailed|forwarded|mailed) (?:me|us) (?:the |that |an? |my )?(?P<query>.+)$"),
     re.compile(r"^(?:did|has) (?P<query>[a-z]+) (?:e-?mail(?:ed)?|sen[dt]) me(?: an? e-?mail)?(?: (?:about|regarding) (?P<topic>.+))?$"),
@@ -83,11 +89,14 @@ _STRONG_FILE = "(?:" + "|".join(_STRONG_NOUNS) + ")s?"
 _ANY_FILE = "(?:" + "|".join(_STRONG_NOUNS + ["report", "letter", "proposal", "notes", "plan", "budget", "taxes", "ticket"]) + ")s?"
 _SEND = r"(?:e-?mail|send|forward|share|mail)"
 _FILE_PHRASE = r"(?P<file>(?:my|the|this|that|these|those|our|a|an|both|all(?: the| my)?) [a-z0-9 .'-]*?\b{noun}\b(?: (?:from|for|of|about|called|named|in|on) [a-z0-9 .'-]+?)?)"
-_TAIL = r"(?: (?:and say|saying|and tell (?:him|her|them)|with a note(?: saying)?|about|that) (?P<topic>.+))?"
+_TAIL = (r"(?: (?:and say|saying|and tell (?:him|her|them)|with a note(?: saying)?|about|that|with (?:the |a )?subject(?: line)?) (?P<topic>.+))?")
 _TO_PERSON = r"(?:e-?mail|write to|send an? e-?mail to|reply to|respond to|write back to) (?P<person>[a-z0-9@._'-]+(?: [a-z]+)?)"
 ATTACH = [
     re.compile(r"^" + _SEND + r" " + _FILE_PHRASE.format(noun=_ANY_FILE) + r" (?:over )?to (?P<person>[a-z0-9@._'-]+(?: [a-z]+)?)" + _TAIL + r"$"),
     re.compile(r"^" + _SEND + r" (?P<person>[a-z0-9@._'-]+) " + _FILE_PHRASE.format(noun=_STRONG_FILE) + _TAIL + r"$"),
+    # "send taxes to sarah", "email notes.txt to john": no article, but plainly a file
+    re.compile(r"^" + _SEND + r" (?P<file>(?:[a-z0-9'-]+ ){0,2}(?:" + _ANY_FILE + r")|[a-z0-9_-]+\.(?:txt|pdf|docx?|xlsx?|pptx?|csv|png|jpe?g|zip|md))"
+               r" (?:over )?to (?P<person>[a-z0-9@._'-]+(?: [a-z]+)?)" + _TAIL + r"$"),
     # "send sarah the project plan": with send/share/forward any file noun counts
     # ("email sarah the budget numbers" stays a plain email about the numbers)
     re.compile(r"^(?:send|forward|share) (?P<person>[a-z0-9@._'-]+) " + _FILE_PHRASE.format(noun=_ANY_FILE) + _TAIL + r"$"),
@@ -95,8 +104,11 @@ ATTACH = [
                + r" and (?:e-?mail|send|forward|attach) (?:it|them|that|those)(?: over)? to (?P<person>[a-z0-9@._'-]+(?: [a-z]+)?)" + _TAIL + r"$"),
     re.compile(r"^" + _TO_PERSON + r"(?: (?:about|regarding|saying|and say|and tell (?:him|her|them)) (?P<topic>.+?))?,?"
                r" (?:and (?:also )?attach|attaching|and include|including) (?P<file>(?:my|the|this|that|our|all(?: the| my)?) [a-z0-9 .'-]+?)(?: to it)?$"),
-    re.compile(r"^" + _TO_PERSON + r"(?: (?:about|regarding) (?P<topic>.+?))?"
-               r" with " + _FILE_PHRASE.format(noun=_ANY_FILE) + r" attached$"),
+    # "email sarah with the tax pdf attached", "draft an email to john with notes.txt attached"
+    re.compile(r"^(?:e-?mail|write to|send an? e-?mail to|reply to|respond to|write back to|draft an? e-?mail to|compose an? e-?mail to)"
+               r" (?P<person>[a-z0-9@._'-]+(?: [a-z]+)?)(?: (?:about|regarding) (?P<topic>.+?))? with"
+               r" (?P<file>(?:my|the|this|that|these|those|our|a|an|both|all(?: the| my)?) [a-z0-9 .'-]*?\b" + _ANY_FILE + r"\b"
+               r"|[a-z0-9_-]+\.(?:txt|pdf|docx?|xlsx?|pptx?|csv|png|jpe?g|zip|md)) attached$"),
     # "email this to john", "send the selected files to sarah": what is selected in Finder
     re.compile(r"^" + _SEND + r" (?P<file>this|these|those|(?:the |my )?(?:selected|highlighted) (?:files?|items?|documents?|photos?)"
                r"|(?:what|everything) i(?:'ve| have)? (?:selected|highlighted)) (?:over )?to (?P<person>[a-z0-9@._'-]+(?: [a-z]+)?)" + _TAIL + r"$"),

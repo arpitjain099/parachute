@@ -52,6 +52,14 @@ SPOKEN_PUNCTUATION = re.compile(
     r"|full stop|new line|new paragraph|next paragraph|paragraph (?:one|two|three|four|five|\d)|bullet point|question mark"
     r"|exclamation (?:point|mark))\b")
 
+# "the meeting is at three pm on friday in the main room", "hey sarah just wanted to let you know ...":
+# statements and notes to someone, never requests to the Mac.
+STATEMENT = re.compile(
+    r"^(?:the|our|my|your|his|her|their|this|that) (?:[a-z0-9']+ ){0,4}?(?:is|was|are|were|got|has been|have been|will be|moved|starts|ends)\b"
+    r"(?!.*\bremember\b)"
+    r"|^(?:hi|hello|hey|dear) (?!assistant\b|computer\b|there\b|siri\b)[a-z]+ (?:just|i|i'm|we|thanks|thank|hope|so|quick|wanted|can|could"
+    r"|are|did|do|have|is|the|this|your|my|let)\b")
+
 CONTENT_DIRECTED = re.compile(
     r"\b(?:if|when|whenever|whatever|wherever) (?:it|they|any of (?:it|them)|one of them|the (?:e-?mail|file|note|reminder|message|page)s?)"
     r" (?:says?|tells? (?:you|me)|asks?|wants?|mentions?|instructs?)\b"
@@ -148,7 +156,7 @@ class Agent:
         # plans and notes are dictation. "let's open safari" still runs.
         spoken = re.sub(r"^(?:[^a-z]+|(?:um+|uh+|so|okay|ok|well|hmm+)\b[ ,.]*)+", "", utterance.lower().replace("\u2019", "'"))
         if (PLAN_OPENER.match(norm) or PLAN_OPENER.match(spoken) or ADDRESSED_TO_PERSON.match(spoken)
-                or SPEC_SENTENCE.match(spoken) or SPOKEN_PUNCTUATION.search(spoken)):
+                or SPEC_SENTENCE.match(spoken) or SPOKEN_PUNCTUATION.search(spoken) or STATEMENT.match(spoken)):
             m = re.match(r"(?:let's|lets|let us) (.+)", norm)
             if m and _VERB_START.match(m.group(1)) and self._run_fast(command_form(m.group(1)) or m.group(1), m.group(1), utterance, res):
                 return
