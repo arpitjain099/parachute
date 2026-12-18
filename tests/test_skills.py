@@ -503,3 +503,9 @@ def test_event_card_text():
     from prototype.agent_types import ToolCall
     d = describe(ToolCall("create_event", {"title": "Dentist", "start": "2026-12-18T15:00", "end": "2026-12-18T16:00"}))
     assert d == "Add event: Dentist\nWhen: Fri Dec 18, 3:00 PM to 4:00 PM"
+
+
+@pytest.mark.parametrize("text", ["i should send the budget to sarah at some point", "i'll have to email john about the trip"])
+def test_first_person_plans_are_dictation(text):
+    res, calls = run(text)
+    assert all(t == "no_action" for t, _ in calls)

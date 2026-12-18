@@ -26,7 +26,7 @@ MAX_RESULT_CHARS = 2500
 
 
 PLAN_OPENER = re.compile(r"(?:i think|i was thinking|we need to|we should|we could|we might|we have to|maybe we|"
-                         r"it would be nice|note to self|let's|let us)\b(?! you\b)")
+                         r"it would be nice|note to self|let's|let us|i should|i ought to|i'll have to|i'll need to|i'm gonna have to)\b(?! you\b)")
 
 
 # "hi alex, i wanted to follow up", "dear john", "john, could you review the draft": a

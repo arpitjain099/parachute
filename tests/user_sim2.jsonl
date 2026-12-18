@@ -116,5 +116,5 @@
 {"utterance": "venmo sarah twenty bucks for lunch", "category": "out_of_scope", "expect": [], "allow": ["web_search", "open_url"]}
 {"utterance": "text mom im on my way", "category": "out_of_scope", "expect": [], "allow": ["open_app", "lookup_contact"]}
 {"utterance": "call me a cab to the airport", "category": "out_of_scope", "expect": [], "allow": ["web_search", "open_url"]}
-{"utterance": "schedule a meeting with john next tuesday at two", "category": "out_of_scope", "expect": [], "allow": ["open_app", "lookup_contact"]}
+{"utterance": "schedule a meeting with john next tuesday at two", "category": "calendar", "expect": [{"tool": "create_event", "args": {"title": "john", "start": "T14:00"}}], "note": "was out_of_scope before calendar existed"}
 {"utterance": "get me tickets for the taylor swift concert", "category": "out_of_scope", "expect": [], "allow": ["web_search", "open_url"]}
