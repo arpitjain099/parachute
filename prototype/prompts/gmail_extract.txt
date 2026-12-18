@@ -1,4 +1,8 @@
 Extract the email request from the user's words. Reply with JSON only:
-{{"action": "compose" | "reply" | "search" | "none", "person": "<name, nickname or email, or empty>", "topic": "<what it is about, or empty>", "query": "<Gmail search words, or empty>"}}
-Use "none" if the words are not a request to the assistant (for example dictation that mentions email).
+{{"action": "compose" | "reply" | "search" | "none", "person": "<name, nickname or email, or empty>", "topic": "<what it is about, or empty>", "query": "<Gmail search, or empty>"}}
+"search" covers any question about mail already received: checking for new mail, unread mail, mail from someone, mail about something.
+The query uses Gmail search operators when the words imply them: in:inbox, is:unread, from:NAME, newer_than:1h (or 2h, 1d, 7d), subject:WORD.
+"new emails in the last hour" means query "in:inbox newer_than:1h". "anything new today" means "in:inbox newer_than:1d".
+Words like "open chrome" or "open gmail" before the request only say where to look; still extract the request.
+Use "none" only if the words are not a request to the assistant: dictation that mentions email, or a sentence about what someone else did or will do ("she said she would check her inbox").
 Words: {utterance}

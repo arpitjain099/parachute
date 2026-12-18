@@ -167,7 +167,9 @@ def parse(norm: str) -> Optional[Tuple[str, str, str, str, str]]:
         if s:
             q = re.sub(r"^(?:the|an?|my)\s+", "", s.group("q").strip())
             return "search", "", "", (f"from:{sender} " if sender else "") + q, ""
-        return "search", "", "", q, "dropped" if rest else ""
+        if rest:  # "open gmail and see if anything unread came from sarah": the model reads the rest
+            return None
+        return "search", "", "", q, ""
     for rx in REPLY:
         m = rx.match(norm)
         if m:
@@ -180,6 +182,8 @@ def parse(norm: str) -> Optional[Tuple[str, str, str, str, str]]:
         m = rx.match(norm)
         if m:
             q = m.group("query").strip()
+            if q.split()[0] in ("anyone", "anybody", "someone", "somebody", "anything", "any"):
+                return None  # no sender named: the model writes the query
             if "topic" in rx.groupindex:  # "did sarah email me about the budget"
                 q = f"from:{q} " + (m.group("topic") or "")
             q = re.sub(r"^from\s+(\S+)", r"from:\1", q)
@@ -290,9 +294,21 @@ def run(agent: "Agent", utterance: str, norm: str, res: AgentRunResult, cmd: Opt
         parsed = parse(cmd)
     if parsed is None:
         parsed = _llm_extract(agent, utterance, res)
-        if parsed is None:
-            return False
+        # unsure or "not a request": let the general agent, which sees every tool, decide
+        m = READ.match(norm)
+        if m and m.group("rest"):
+            # "check my email and ...": only ever a read; email text never picks the next step
+            sender = (m.group("sender") or "").strip()
+            fallback = ("search", "", "", f"from:{sender}" if sender else "in:inbox", "dropped")
+            parsed = parsed[:4] + ("dropped",) if parsed and parsed[0] == "search" else fallback
+        elif parsed is None or parsed[0] == "none":
+            return False  # unsure: the general agent, which sees every tool, decides
     action, person, topic, query, conn = parsed
+    if action == "compose" and re.search(r"\b(?:every(?:one|body)|all|contacts|whole)\b", person.lower()):
+        res.source = "skill:gmail"
+        res.calls.append(ToolCall("no_action", {}))
+        res.message = "I write to one person at a time, so I didn't draft that. Say who it's for."
+        return True
     if action == "compose" and _clean_person(person).lower() in SELF:
         action = "none"
     say = any(conn.startswith(c) for c in SAY_CONNECTORS)

@@ -157,7 +157,7 @@ TOOL_SPECS: List[ToolSpec] = [
     {
         "name": "gmail_search",
         "risk": "read",
-        "description": "Search Gmail in the browser and read the matching rows.",
+        "description": "Search Gmail in the browser and read the matching rows. The query takes Gmail operators such as in:inbox, is:unread, from:NAME, newer_than:1h.",
         "schema": {
             "type": "object",
             "properties": {"query": {"type": "string"}},

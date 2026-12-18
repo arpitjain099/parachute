@@ -603,3 +603,8 @@ def test_attach_without_an_article(text, to, files):
     _, calls = run(text)
     compose = [a for t, a in calls if t == "gmail_compose"]
     assert compose and compose[0]["to"] == to and compose[0]["attachments"] == files
+
+
+def test_no_mass_email():
+    res, calls = run("email everybody in my contacts that i quit my job")
+    assert "gmail_compose" not in [t for t, _ in calls]
