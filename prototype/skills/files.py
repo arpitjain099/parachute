@@ -80,6 +80,9 @@ def parse_cleanup(cmd: str) -> Optional[Dict[str, Any]]:
     m = CLEAN.fullmatch(cmd)
     if not m:
         return None
+    # "move the pdfs in downloads to documents and then open finder": a second request, not a folder name
+    if re.search(r"\b(?:and|then)\b", (m.group("what") or "") + " " + (m.group("dest") or "")):
+        return None
     w = _what(m.group("what"))
     if w is None:
         return None
@@ -212,8 +215,13 @@ def parse_trash_named(cmd: str) -> Optional[str]:
                r"(?:throw|toss) " + phrase + r" (?:away|out)"):
         m = re.fullmatch(rx, cmd)
         if m:
-            return m.group("phrase")
+            return None if _several(m.group("phrase")) else m.group("phrase")
     return None
+
+
+def _several(phrase: str) -> bool:
+    """'my resume and the cover letter': two files, and one lookup would find only one."""
+    return bool(re.search(r"\b(?:and|then)\b", phrase))
 
 
 def parse_move_named(cmd: str) -> Optional[Tuple[str, str]]:
@@ -222,7 +230,7 @@ def parse_move_named(cmd: str) -> Optional[Tuple[str, str]]:
 
     m = re.fullmatch(r"(?:put|move|drop|stick) (?P<phrase>(?:my|the|that|this) [a-z0-9 .'_-]*?(?:\b" + _ANY_FILE + r"\b|"
                      + _EXT + r"|\bzip))(?: file)? (?:on|to|in|into|onto) (?:my |the )?(?P<folder>desktop|documents|downloads)(?: folder)?", cmd)
-    if not m:
+    if not m or _several(m.group("phrase")):
         return None
     return m.group("phrase"), _FOLDERS[m.group("folder")]
 
@@ -277,7 +285,7 @@ def parse_open_named(cmd: str) -> Optional[str]:
     from .gmail import _ANY_FILE
 
     m = re.fullmatch(_VERB + r" (?P<phrase>(?:my|the|our) [a-z0-9 .'-]*?\b" + _ANY_FILE + r")", cmd)
-    if not m:
+    if not m or _several(m.group("phrase")):
         return None
     kind, terms = _terms(re.sub(r"^(?:my|the|our)\s+", "", m.group("phrase")))
     return m.group("phrase") if terms or kind else None

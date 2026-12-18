@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple
 
 from ..agent_types import AgentRunResult, ToolCall
+from .. import fast_intents as fi
 from . import files as files_skill
 from .files import find_file
 
@@ -126,8 +127,34 @@ def parse_attach(norm: str) -> Optional[Tuple[str, str, str]]:
             person = _clean_person(m.group("person"))
             if not person or person in SELF or person in ("it", "them", "him", "her"):
                 return None
+            if _several_or_email(m.group("file")):
+                return None
             return person, m.group("file").strip(), (m.groupdict().get("topic") or "").strip()
     return None
+
+
+def _several_or_email(phrase: str) -> bool:
+    """'my resume and the cover letter' is two files, one lookup finds one of them;
+    'the email from united' is an email to forward, not a file."""
+    return bool(re.search(r"\b(?:and|e-?mails?|messages?)\b", phrase))
+
+
+# "email sarah about the budget in outlook", "write to alex on slack saying ...": another app was named
+_OTHER_APP = re.compile(r"\b(?:in|on|via|using|through) (?:the )?(?:outlook|slack|teams|microsoft teams|whatsapp|telegram|imessage|"
+                        r"messages|signal|discord|linkedin|apple mail|mail app|spark|superhuman)(?: app)?\b")
+
+
+def beyond(norm: str) -> bool:
+    """The sentence asks for more than one email step ("... and add it to my calendar",
+    "... and cc his manager") or names another app: the fixed steps would drop part of it."""
+    if _OTHER_APP.search(norm):
+        return True
+    skip = ("say", "tell", "attach", "include")
+    for rx in ATTACH:  # "find my resume and email it to john" is one request the pattern reads whole
+        m = rx.match(norm)
+        if m:
+            return _several_or_email(m.group("file")) or fi.has_extra_clause(m.groupdict().get("topic") or "", skip=skip)
+    return fi.has_extra_clause(norm, skip=skip)
 
 
 def asks_me_for_a_file(norm: str) -> bool:
@@ -170,6 +197,8 @@ def parse(norm: str) -> Optional[Tuple[str, str, str, str, str]]:
         if rest:  # "open gmail and see if anything unread came from sarah": the model reads the rest
             return None
         return "search", "", "", q, ""
+    if beyond(norm):
+        return None
     for rx in REPLY:
         m = rx.match(norm)
         if m:
@@ -269,6 +298,10 @@ def run(agent: "Agent", utterance: str, norm: str, res: AgentRunResult, cmd: Opt
         res.calls.append(ToolCall("no_action", {}))
         res.message = "That sounded like someone asking you for a file, so I left it alone."
         return True
+    # More than the fixed steps can do: the general agent, which sees every tool, reads it all.
+    # ("check my email and ..." stays a read below: email text never picks the next step.)
+    if not READ.match(norm) and (beyond(norm) or (cmd is not None and beyond(cmd))):
+        return False
     att = parse_attach(norm) or (parse_attach(cmd) if cmd and cmd != norm else None)
     if att is not None:
         person, phrase, topic = att
