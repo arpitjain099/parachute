@@ -134,7 +134,7 @@ _ASR_JOINS = [
     (r"\bremind ers\b", "reminders"), (r"\bdrop box\b", "dropbox"), (r"\bpower point\b", "powerpoint"),
     (r"\bwhats app\b", "whatsapp"), (r"\blinked in\b", "linkedin"), (r"\bnet flix\b", "netflix"),
     (r"\b([ap]) m\b", r"\1m"), (r"\bvolume (?:too|two) (?=[a-z]+ty\b|\d)", "volume to "),
-    (r"\bclose out of\b", "quit"), (r"\b(\w+) \1\b", r"\1"),
+    (r"\bclose out of\b", "quit"), (r"\b(?!(?:zero|oh|one|two|three|four|five|six|seven|eight|nine|ten|double|triple)\b|\d)(\w+) \1\b", r"\1"),
 ]
 _MEMORY_REWRITES = [
     (r"^do you (?:know|remember) (?:what )?my (.+?)(?: is)?$", r"what's my \1"),
@@ -142,6 +142,11 @@ _MEMORY_REWRITES = [
     (r"^(?:you can |please )?forget (?:what i told you about|about) ", "forget "),
     (r"^(?:you can |please )?stop remembering ", "forget "),
     (r"^you can forget ", "forget "),
+    (r"^(?:you can|you could|you may) (?=(?:unmute|mute|open|quit|close|turn|play|pause|skip|go|show|start)\b)", ""),
+    (r"^(?:save|store|add|put down|note down|jot down) ([a-z]+(?:'s|s)) (?:number|phone number|phone|mobile|cell)(?: number)? (?:as|is|to be|being) ",
+     r"remember \1 phone number is "),
+    (r"^(?:save|store|add|put down|note down|jot down) ([a-z]+(?:'s|s)) (email|email address|address|birthday) (?:as|is|to be|being) ",
+     r"remember \1 \2 is "),
 ]
 _SPOKEN_EMAIL = re.compile(r"\b([a-z0-9_-]+(?: dot [a-z0-9_-]+)*) at ([a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,})\b")
 

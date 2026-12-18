@@ -525,3 +525,34 @@ def test_spoken_punctuation_and_plans_are_dictation(text):
 def test_anything_due_is_reminders():
     _, calls = run("do i have anything due tomorrow")
     assert calls[0] == ("list_reminders", {})
+
+
+@pytest.mark.parametrize("text,tool,args", [
+    ("set the volume to uh half", "set_volume", {"level": 50}),
+    ("turn it all the way up to a hundred", "set_volume", {"level": 100}),
+    ("ugh this song is trash skip it", "media_control", {"action": "next"}),
+    ("lower the volume a little its too loud", "set_volume", {"change": "down"}),
+    ("the music is way too loud turn it down", "set_volume", {"change": "down"}),
+    ("okay you can unmute my mac now", "set_volume", {"change": "unmute"}),
+    ("who sent me the flight confirmation", "gmail_search", {"query": "flight confirmation"}),
+])
+def test_more_everyday_phrasings(text, tool, args):
+    _, calls = run(text)
+    assert calls and calls[0] == (tool, args)
+
+
+def test_spoken_phone_number_keeps_every_digit():
+    from prototype.text import command_form, normalize
+    assert command_form(normalize("save olehs number as five five five oh one four two")).endswith("five five five oh one four two")
+    _, calls = run("save olehs number as five five five oh one four two")
+    assert calls[0][0] == "remember"
+    assert (calls[0][1]["key"], calls[0][1]["value"]) == ("phone number", "5550142")
+
+
+@pytest.mark.parametrize("text,path,dest", [
+    ("put that zip file on my desktop", "~/Downloads/archive.zip", "~/Desktop"),
+    ("move my resume to documents", "~/Downloads/resume-2026.pdf", "~/Documents"),
+])
+def test_move_a_named_file(text, path, dest):
+    _, calls = run(text)
+    assert ("move_files", {"paths": [path], "destination": dest}) in calls

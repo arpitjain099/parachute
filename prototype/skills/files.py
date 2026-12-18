@@ -216,6 +216,42 @@ def parse_trash_named(cmd: str) -> Optional[str]:
     return None
 
 
+def parse_move_named(cmd: str) -> Optional[Tuple[str, str]]:
+    """'put that zip file on my desktop', 'move my resume to documents' -> (file phrase, folder)."""
+    from .gmail import _ANY_FILE
+
+    m = re.fullmatch(r"(?:put|move|drop|stick) (?P<phrase>(?:my|the|that|this) [a-z0-9 .'_-]*?(?:\b" + _ANY_FILE + r"\b|"
+                     + _EXT + r"|\bzip))(?: file)? (?:on|to|in|into|onto) (?:my |the )?(?P<folder>desktop|documents|downloads)(?: folder)?", cmd)
+    if not m:
+        return None
+    return m.group("phrase"), _FOLDERS[m.group("folder")]
+
+
+def move_named(agent: "Agent", cmd: str, res: AgentRunResult) -> bool:
+    parsed = parse_move_named(cmd)
+    if parsed is None:
+        return False
+    phrase, folder = parsed
+    res.source = "skill:files"
+    paths, why = find_file(agent, phrase, res)
+    if not paths:
+        res.message = why
+        return True
+    paths = [p for p in paths if p.rsplit("/", 1)[0] != folder]
+    if not paths:
+        res.message = f"That is already in {folder.replace('~/', '')}."
+        return True
+    r = agent.exec_call(ToolCall("move_files", {"paths": paths, "destination": folder}), res)
+    if r.blocked_reason == "declined by user":
+        res.message = "Cancelled."
+    elif r.ok:
+        res.message = (f"Moved {', '.join(p.rsplit('/', 1)[-1] for p in paths)} to {folder.replace('~/', '')}. "
+                       "Say 'undo' to put " + ("them" if len(paths) > 1 else "it") + " back.")
+    else:
+        res.message = str(r.blocked_reason or r.output)
+    return True
+
+
 def trash_named(agent: "Agent", cmd: str, res: AgentRunResult) -> bool:
     phrase = parse_trash_named(cmd)
     if phrase is None:

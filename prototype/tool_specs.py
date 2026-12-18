@@ -86,7 +86,7 @@ TOOL_SPECS: List[ToolSpec] = [
             "type": "object",
             "properties": {
                 "query": {"type": "string"},
-                "kind": {"type": "string", "enum": ["any", "pdf", "image", "document", "folder", "spreadsheet", "presentation"]},
+                "kind": {"type": "string", "enum": ["any", "pdf", "image", "document", "folder", "spreadsheet", "presentation", "archive"]},
             },
             "required": ["query"],
         },

@@ -20,7 +20,7 @@ if TYPE_CHECKING:
 
 PROMPTS = Path(__file__).resolve().parent.parent / "prompts"
 
-TRIGGER = re.compile(r"\b(?:e-?mails?|gmail|inbox|mail)\b|^(?:reply|respond|write(?: back)?) to\b|^drop (?:a )?(?:line|note) to\b")
+TRIGGER = re.compile(r"\b(?:e-?mails?|gmail|inbox|mail)\b|^who (?:sent|e-?mailed|forwarded|mailed) (?:me|us)\b|^(?:reply|respond|write(?: back)?) to\b|^drop (?:a )?(?:line|note) to\b")
 
 _PERSON = r"(?P<person>[a-z0-9@._' -]{1,40}?)"
 _CONN = (r"(?P<conn>about|regarding|re|saying|that|to say|and say|and tell (?:him|her|them)|asking(?: (?:him|her|them))?|"
@@ -58,6 +58,8 @@ SEARCH = [
     re.compile(r"^(?:find|show me|look for|get|pull up|search for|open)\s+(?:the\s+|an?\s+|my\s+|that\s+)?(?:e-?mails?|mail)\s+(?:from|about|with|regarding|on)\s+(?P<query>.+)$"),
     re.compile(r"^(?:find|search for|look for)\s+(?P<query>.+?)\s+in\s+(?:my\s+)?(?:e-?mail|gmail|inbox|mail)$"),
     re.compile(r"^(?:do i have|did i get) (?:any |an )?(?:new )?(?:e-?mails?|mail) (?P<query>(?:from|about) .+)$"),
+    # "who sent me the flight confirmation"
+    re.compile(r"^who (?:sent|e-?mailed|forwarded|mailed) (?:me|us) (?:the |that |an? |my )?(?P<query>.+)$"),
     re.compile(r"^(?:did|has) (?P<query>[a-z]+) (?:e-?mail(?:ed)?|sen[dt]) me(?: an? e-?mail)?(?: (?:about|regarding) (?P<topic>.+))?$"),
 ]
 

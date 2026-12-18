@@ -139,7 +139,8 @@ class Agent:
         if cmd is not None and self._run_fast(cmd, norm, utterance, res):
             return
         if cmd is not None and (files_skill.run(self, cmd, res) or files_skill.cleanup(self, cmd, res)
-                                or files_skill.open_named(self, cmd, res) or files_skill.trash_named(self, cmd, res)):
+                                or files_skill.open_named(self, cmd, res) or files_skill.trash_named(self, cmd, res)
+                                or files_skill.move_named(self, cmd, res)):
             if not res.message:
                 res.message = summarize(res)
             return

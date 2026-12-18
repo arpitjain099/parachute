@@ -92,8 +92,12 @@ def match_open(target: str, apps: AppIndex) -> Optional[ToolCall]:
 def _volume(t: str) -> Optional[ToolCall]:
     if re.fullmatch(r"(?:mute|silence)(?: (?:it|everything|(?:the )?(?:sound|audio|volume|computer|mac|speakers)))?", t):
         return ToolCall("set_volume", {"change": "mute"})
-    if re.fullmatch(r"unmute(?: (?:it|(?:the )?(?:sound|audio|volume|computer|mac|speakers)))?", t):
+    if re.fullmatch(r"unmute(?: (?:it|(?:the |my )?(?:sound|audio|volume|computer|mac|speakers)))?", t):
         return ToolCall("set_volume", {"change": "unmute"})
+    if re.fullmatch(r"(?:(?:set|turn|put) )?(?:the )?(?:volume|sound|it)(?: to)? (?:half|halfway|half way|fifty fifty)(?: volume)?|half volume", t):
+        return ToolCall("set_volume", {"level": 50})
+    if re.fullmatch(r"(?:turn|crank|put) (?:it|the volume|the sound|the music) all the way up(?: to (?:a hundred|one hundred|100|max(?:imum)?|full))?", t):
+        return ToolCall("set_volume", {"level": 100})
     if re.fullmatch(r"(?:(?:turn|set) (?:the )?)?volume (?:all the way )?(?:to )?(?:max(?:imum)?|full)|max(?:imum)? volume|full volume", t):
         return ToolCall("set_volume", {"level": 100})
     m = re.fullmatch(r"(?:(?:set|turn|change|put) )?(?:the )?(?:volume|sound)(?: level)?(?: (?:put|set|turn) it)?(?: (?:to|at|up to|down to))? " + NUMBER + r"(?: ?%| percent)?", t)
@@ -107,11 +111,24 @@ def _volume(t: str) -> Optional[ToolCall]:
     tail = re.sub(r"^(?:it's|its|it is|that's|this is) (?:a (?:bit|little) |way |really |kind of |too )*(?:quiet|loud|soft)(?: in here)?,? (?:can you |could you |please )*", "", t)
     if tail != t and re.fullmatch(r"(?:make it |turn it )?(?:louder|up|quieter|softer|down)(?: a bit| a little)?", tail):
         return ToolCall("set_volume", {"change": "up" if re.search(r"louder|up", tail) else "down"})
-    if re.fullmatch(r"(?:(?:turn|crank|bump) )?(?:the )?(?:volume|sound|it|music) up(?: a bit| a little)?|louder|volume up|increase (?:the )?volume|make it louder", t):
+    if re.fullmatch(r"(?:(?:turn|crank|bump) )?(?:the )?(?:volume|sound|it|music) up(?: a bit| a little)?|louder|volume up|(?:increase|raise) (?:the )?(?:volume|sound)(?: a bit| a little| some)?|make it louder", t):
         return ToolCall("set_volume", {"change": "up"})
-    if re.fullmatch(r"(?:turn )?(?:the )?(?:volume|sound|it|music) down(?: a bit| a little)?|quieter|softer|volume down|lower (?:the )?volume|decrease (?:the )?volume|make it quieter", t):
+    if re.fullmatch(r"(?:turn )?(?:the )?(?:volume|sound|it|music) down(?: a bit| a little)?|quieter|softer|volume down|(?:lower|decrease|reduce) (?:the )?(?:volume|sound)(?: a bit| a little| some)?|make it quieter", t):
         return ToolCall("set_volume", {"change": "down"})
     return None
+
+
+# "ugh this song is trash skip it", "lower the volume a little its too loud": a remark before or
+# after a media or volume command. Only used for those two low-risk kinds of command.
+_COMPLAINT = (r"(?:ugh|man|god|wow|oh|okay|ok)?\s*(?:this|that|the|it's|its|it is|that's|thats|this is)\b[a-z' ]{0,30}?"
+              r"\b(?:loud|quiet|soft|trash|bad|annoying|terrible|awful|boring|old|repetitive|not it)(?: in here)?")
+
+
+def _drop_complaint(t: str) -> str:
+    out = re.sub(r"^" + _COMPLAINT + r"\s+", "", t)
+    out = re.sub(r"\s+(?:it's|its|it is|that's|thats|this is)\b[a-z' ]{0,30}?\b(?:loud|quiet|soft|trash|bad|annoying|terrible|awful|boring)"
+                 r"(?: in here)?$", "", out)
+    return out.strip()
 
 
 def _media(t: str) -> Optional[ToolCall]:
@@ -119,7 +136,7 @@ def _media(t: str) -> Optional[ToolCall]:
         return ToolCall("media_control", {"action": "play"})
     if re.fullmatch(r"(?:pause|stop)(?: (?:the |my )?(?:music|song|track|playback|audio))?|pause it|pause playback", t) and t != "stop":
         return ToolCall("media_control", {"action": "pause"})
-    if re.fullmatch(r"(?:next|skip)(?: (?:this|the))?(?: song| track| one)?|(?:play )?(?:the )?next (?:song|track)|skip (?:to )?(?:the )?next(?: song| track)?", t):
+    if re.fullmatch(r"(?:next|skip)(?: (?:this|the))?(?: song| track| one)?|skip (?:it|this|that)(?: one| song)?|(?:play )?(?:the )?next (?:song|track)|skip (?:to )?(?:the )?next(?: song| track)?", t):
         return ToolCall("media_control", {"action": "next"})
     if re.fullmatch(r"(?:previous|last)(?: song| track)|(?:go )?back (?:a|one) (?:song|track)|(?:go )?back to the (?:last|previous) (?:song|track)|(?:play )?(?:the )?previous (?:song|track)|previous", t):
         return ToolCall("media_control", {"action": "previous"})
@@ -292,6 +309,33 @@ def _possessive(word: str) -> str:
     return word[:-1]
 
 
+_DIGIT = {"zero": "0", "oh": "0", "o": "0", "one": "1", "two": "2", "three": "3", "four": "4", "five": "5", "six": "6",
+          "seven": "7", "eight": "8", "nine": "9"}
+
+
+def _spoken_digits(key: str, value: str) -> str:
+    """'five five five oh one four two' -> '5550142' for phone numbers; anything else unchanged."""
+    if not re.search(r"phone|number|mobile|cell", key):
+        return value
+    out, words = [], value.lower().replace("-", " ").split()
+    i = 0
+    while i < len(words):
+        w = words[i]
+        reps = {"double": 2, "triple": 3}.get(w)
+        if reps and i + 1 < len(words) and words[i + 1] in _DIGIT:
+            out.append(_DIGIT[words[i + 1]] * reps)
+            i += 2
+            continue
+        if w in _DIGIT:
+            out.append(_DIGIT[w])
+        elif w.isdigit():
+            out.append(w)
+        else:
+            return value  # not a spoken number: keep what was said
+        i += 1
+    return "".join(out) or value
+
+
 def _remember(t: str, raw: str) -> Optional[FastResult]:
     suffix = re.search(r"\s+(?:and )?remember (?:that|this|it)$", t)
     if suffix:  # "my name is arpit jain, remember that"
@@ -305,7 +349,8 @@ def _remember(t: str, raw: str) -> Optional[FastResult]:
     if m and m.group("subj") not in ("this", "its", "his", "hers", "theirs", "ours", "yours", "thats", "whats"):
         subject = _possessive(m.group("subj"))
         return FastResult([ToolCall("remember", {"subject": _original_case(subject, raw, title=True),
-                                                 "key": m.group("key"), "value": _original_case(m.group("value").strip(), raw)})])
+                                                 "key": m.group("key"),
+                                                 "value": _spoken_digits(m.group("key"), _original_case(m.group("value").strip(), raw))})])
     # "remember that john prefers morning meetings", "remember i'm allergic to peanuts"
     m = re.fullmatch(r"(?:remember|make a note)(?: that)? (?P<who>i|i'm|[a-z]+) (?P<verb>" + "|".join(sorted(_FACT_VERBS, key=len, reverse=True))
                      + r") (?P<value>.{2,120})", t.replace("i'm allergic", "i am allergic"))
@@ -330,7 +375,7 @@ def _remember(t: str, raw: str) -> Optional[FastResult]:
                                                      "value": _original_case(value.strip(), raw)})])
         return None
     key = m.group("key").strip()
-    value = _original_case(m.group("value").strip(), raw, title=key in ("name", "full name", "first name", "last name"))
+    value = _spoken_digits(key, _original_case(m.group("value").strip(), raw, title=key in ("name", "full name", "first name", "last name")))
     if subject != "me":
         subject = _original_case(subject, raw, title=True) if raw else subject
     return FastResult([ToolCall("remember", {"subject": subject, "key": key, "value": value})])
@@ -524,7 +569,7 @@ def match_single(t: str, apps: AppIndex, now: datetime, raw: str = "") -> Option
         return FastResult([ToolCall("lookup_contact", {"name": m.group(1).strip()})])
 
     for fn in (_volume, _media):
-        call = fn(t)
+        call = fn(t) or fn(_drop_complaint(t))
         if call:
             return FastResult([call])
 
