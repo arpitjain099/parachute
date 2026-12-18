@@ -104,6 +104,13 @@ class FakeHands(MemoryToolsMixin):
                 if any(w.rstrip("s") in f["path"].lower() for w in words) and kind_matches(kind, f["kind"])]
         return {"query": query, "count": len(hits), "files": hits[:15]}
 
+    selection = ["~/Downloads/invoice-march.pdf"]
+
+    def finder_selection(self) -> Dict[str, Any]:
+        kinds = {f"{folder}/{name}": kind for folder, files in FAKE_FILES.items() for name, kind, _ in files}
+        files = [{"path": p, "kind": kinds.get(p, "document")} for p in self.selection]
+        return {"count": len(files), "files": files}
+
     def list_folder(self, path: str, older_than_days: Optional[int] = None, sort: str = "newest") -> Dict[str, Any]:
         folder = str(expand_path(path)).replace(str(expand_path("~")), "~", 1)
         if folder not in FAKE_FILES:

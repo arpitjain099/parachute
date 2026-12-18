@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple
 
 from ..agent_types import AgentRunResult, ToolCall
+from . import files as files_skill
 from .files import find_file
 
 if TYPE_CHECKING:
@@ -19,7 +20,7 @@ if TYPE_CHECKING:
 
 PROMPTS = Path(__file__).resolve().parent.parent / "prompts"
 
-TRIGGER = re.compile(r"\b(?:e-?mails?|gmail|inbox|mail)\b|^(?:reply|respond|write) to\b|^drop (?:a )?(?:line|note) to\b")
+TRIGGER = re.compile(r"\b(?:e-?mails?|gmail|inbox|mail)\b|^(?:reply|respond|write(?: back)?) to\b|^drop (?:a )?(?:line|note) to\b")
 
 _PERSON = r"(?P<person>[a-z0-9@._' -]{1,40}?)"
 _CONN = (r"(?P<conn>about|regarding|re|saying|that|to say|and say|and tell (?:him|her|them)|asking(?: (?:him|her|them))?|"
@@ -36,6 +37,9 @@ SAY_CONNECTORS = ("saying", "that", "to say", "and say", "and tell", "telling", 
 REPLY = [
     re.compile(r"^(?:reply|respond|answer|write back)(?: back)? to\s+" + _PERSON + r"(?:'s|s')?\s+(?:latest\s+|last\s+|recent\s+)?(?:e-?mail|message|mail)(?:\s+(?:about|regarding|on)\s+(?P<topic>.+))?$"),
     re.compile(r"^(?:reply|respond) to (?:the |my |that )?(?:latest |last )?(?:e-?mail|message|mail) from\s+" + _PERSON + r"(?:\s+(?:about|regarding|on)\s+(?P<topic>.+))?$"),
+    # "reply to sarah saying thanks", "write back to john and tell him friday works"
+    re.compile(r"^(?:reply|respond|write back)(?: back)? to\s+(?P<person>[a-z0-9@._'-]+(?: [a-z]+)?)\s+"
+               r"(?P<conn>saying|and say|to say|and tell (?:him|her|them)|telling (?:him|her|them)|that|about|regarding)\s+(?P<topic>.+)$"),
 ]
 # "email the person who sent me the budget review": find that email, reply to its sender.
 RELATIVE = re.compile(
@@ -76,17 +80,27 @@ _STRONG_NOUNS = ["resume", "cv", "pdf", "invoice", "receipt", "contract", "slide
 _STRONG_FILE = "(?:" + "|".join(_STRONG_NOUNS) + ")s?"
 _ANY_FILE = "(?:" + "|".join(_STRONG_NOUNS + ["report", "letter", "proposal", "notes", "plan", "budget", "taxes", "ticket"]) + ")s?"
 _SEND = r"(?:e-?mail|send|forward|share|mail)"
-_FILE_PHRASE = r"(?P<file>(?:my|the|this|that|our|a|an|both|all(?: the| my)?) [a-z0-9 .'-]*?\b{noun}\b(?: (?:from|for|of|about|called|named|in|on) [a-z0-9 .'-]+?)?)"
+_FILE_PHRASE = r"(?P<file>(?:my|the|this|that|these|those|our|a|an|both|all(?: the| my)?) [a-z0-9 .'-]*?\b{noun}\b(?: (?:from|for|of|about|called|named|in|on) [a-z0-9 .'-]+?)?)"
 _TAIL = r"(?: (?:and say|saying|and tell (?:him|her|them)|with a note(?: saying)?|about|that) (?P<topic>.+))?"
+_TO_PERSON = r"(?:e-?mail|write to|send an? e-?mail to|reply to|respond to|write back to) (?P<person>[a-z0-9@._'-]+(?: [a-z]+)?)"
 ATTACH = [
     re.compile(r"^" + _SEND + r" " + _FILE_PHRASE.format(noun=_ANY_FILE) + r" (?:over )?to (?P<person>[a-z0-9@._'-]+(?: [a-z]+)?)" + _TAIL + r"$"),
     re.compile(r"^" + _SEND + r" (?P<person>[a-z0-9@._'-]+) " + _FILE_PHRASE.format(noun=_STRONG_FILE) + _TAIL + r"$"),
+    # "send sarah the project plan": with send/share/forward any file noun counts
+    # ("email sarah the budget numbers" stays a plain email about the numbers)
+    re.compile(r"^(?:send|forward|share) (?P<person>[a-z0-9@._'-]+) " + _FILE_PHRASE.format(noun=_ANY_FILE) + _TAIL + r"$"),
     re.compile(r"^(?:find|get|grab|take|pull up|attach) (?P<file>(?:my|the|this|that|our|all(?: the| my)?) [a-z0-9 .'-]+?)"
                + r" and (?:e-?mail|send|forward|attach) (?:it|them|that|those)(?: over)? to (?P<person>[a-z0-9@._'-]+(?: [a-z]+)?)" + _TAIL + r"$"),
-    re.compile(r"^(?:e-?mail|write to|send an? e-?mail to) (?P<person>[a-z0-9@._'-]+(?: [a-z]+)?)(?: (?:about|regarding) (?P<topic>.+?))?"
-               r" (?:and attach|attaching) (?P<file>(?:my|the|this|that|our|all(?: the| my)?) [a-z0-9 .'-]+?)(?: to it)?$"),
-    re.compile(r"^(?:e-?mail|write to|send an? e-?mail to) (?P<person>[a-z0-9@._'-]+(?: [a-z]+)?)(?: (?:about|regarding) (?P<topic>.+?))?"
+    re.compile(r"^" + _TO_PERSON + r"(?: (?:about|regarding|saying|and say|and tell (?:him|her|them)) (?P<topic>.+?))?,?"
+               r" (?:and (?:also )?attach|attaching|and include|including) (?P<file>(?:my|the|this|that|our|all(?: the| my)?) [a-z0-9 .'-]+?)(?: to it)?$"),
+    re.compile(r"^" + _TO_PERSON + r"(?: (?:about|regarding) (?P<topic>.+?))?"
                r" with " + _FILE_PHRASE.format(noun=_ANY_FILE) + r" attached$"),
+    # "email this to john", "send the selected files to sarah": what is selected in Finder
+    re.compile(r"^" + _SEND + r" (?P<file>this|these|those|(?:the |my )?(?:selected|highlighted) (?:files?|items?|documents?|photos?)"
+               r"|(?:what|everything) i(?:'ve| have)? (?:selected|highlighted)) (?:over )?to (?P<person>[a-z0-9@._'-]+(?: [a-z]+)?)" + _TAIL + r"$"),
+    # "attach my resume to an email to john", "attach the budget to a reply to sarah"
+    re.compile(r"^attach " + _FILE_PHRASE.format(noun=_ANY_FILE) + r" (?:to|in) (?:an?|the|my) (?:e-?mail|message|reply|draft)"
+               r" (?:to|for) (?P<person>[a-z0-9@._'-]+(?: [a-z]+)?)" + _TAIL + r"$"),
 ]
 
 
@@ -134,7 +148,11 @@ def parse(norm: str) -> Optional[Tuple[str, str, str, str, str]]:
     for rx in REPLY:
         m = rx.match(norm)
         if m:
-            return "reply", _clean_person(m.group("person")), (m.group("topic") or "").strip(), "", ""
+            conn = m.groupdict().get("conn") or ""
+            topic = (m.group("topic") or "").strip()
+            if conn and conn not in ("about", "regarding"):
+                topic = re.sub(r"^that\s+", "", topic)
+            return "reply", _clean_person(m.group("person")), topic, "", conn if conn not in ("about", "regarding") else ""
     for rx in SEARCH:
         m = rx.match(norm)
         if m:
@@ -224,11 +242,20 @@ def run(agent: "Agent", utterance: str, norm: str, res: AgentRunResult, cmd: Opt
         person, phrase, topic = att
         res.source = "skill:gmail"
         files, why = find_file(agent, phrase, res)
-        if not files:
+        action = "reply" if re.match(r"(?:reply|respond|write back)\b", norm) else "compose"
+        # "attach ..." or a clear file noun ("my resume") means a file was wanted: no file, no draft
+        wanted_file = ("attach" in norm or re.search(r"\b" + _STRONG_FILE + r"\b", phrase)
+                       or files_skill.SELECTION.fullmatch(phrase))
+        if not files and (why == "Cancelled." or wanted_file):
             res.message = why if why == "Cancelled." else why + " I didn't open a draft."
             return True
-        quoted = topic and re.search(r"\b(?:saying|and say|and tell (?:him|her|them)|with a note)\b", norm)
-        parsed = ("compose", person, topic, "", "saying" if quoted else "")
+        if not files:  # "send john the plan for tomorrow": no such file, so it is an email about the plan
+            res.message = "No file matched, so the draft has no attachment."
+            att = None
+            parsed = (action, person, re.sub(r"^(?:my|the|this|that|our)\s+", "", phrase), "", "about")
+        else:
+            quoted = topic and re.search(r"\b(?:saying|and say|and tell (?:him|her|them)|with a note)\b", norm)
+            parsed = (action, person, topic, "", "saying" if quoted else "")
     else:
         parsed = parse(norm)
     if parsed is None and cmd and cmd != norm:
@@ -281,9 +308,16 @@ def run(agent: "Agent", utterance: str, norm: str, res: AgentRunResult, cmd: Opt
     context = ""
     subject_hint = ""
     if action == "reply":
-        q = query or (f"from:{email} " if email else (f"from:{person} " if person else "")) + topic
-        r = agent.exec_call(ToolCall("gmail_search", {"query": q.strip() or topic}), res)
+        sender = f"from:{email}" if email else (f"from:{person}" if person else "")
+        # a topic said after "saying" is the reply text, not a search term
+        q = query or (sender + " " + ("" if say or files else topic)).strip()
+        r = agent.exec_call(ToolCall("gmail_search", {"query": q or topic}), res)
         rows = (r.output or {}).get("results", []) if r.ok and isinstance(r.output, dict) else []
+        if not rows and not query and sender and q != sender:
+            r = agent.exec_call(ToolCall("gmail_search", {"query": sender}), res)
+            rows = (r.output or {}).get("results", []) if r.ok and isinstance(r.output, dict) else []
+        if email and not query:  # never reply on top of somebody else's thread
+            rows = [x for x in rows if not x.get("email") or str(x["email"]).lower() == email.lower()]
         if rows:
             first = rows[0]
             subject_hint = first.get("subject", "")
@@ -297,7 +331,10 @@ def run(agent: "Agent", utterance: str, norm: str, res: AgentRunResult, cmd: Opt
 
     names = [f.rsplit("/", 1)[-1] for f in files]
     if files and not topic:
-        topic = re.sub(r"^(?:the|this|that|all(?: the)?)\s+", "", att[1]) if att else ", ".join(names)
+        if att and not files_skill.SELECTION.fullmatch(att[1]):
+            topic = re.sub(r"^(?:the|this|that|all(?: the)?)\s+", "", att[1])
+        else:  # "email this to john": name the file, not "this"
+            topic = re.sub(r"[-_]+", " ", names[0].rsplit(".", 1)[0]) if len(names) == 1 else f"{len(names)} files"
         say = False
     draft = _draft(agent, display, "" if forced_subject else (topic or subject_hint), context, res, say=say, files=names)
     subject = forced_subject[:1].upper() + forced_subject[1:] if forced_subject else draft["subject"]

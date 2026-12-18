@@ -290,3 +290,78 @@ def test_clean_reply(text, ok):
         assert out == ok
     else:
         assert "{" not in out and "let me" not in out.lower() and "\u2014" not in out
+
+
+@pytest.mark.parametrize("text,path", [
+    ("open my resume", "~/Downloads/resume-2026.pdf"),
+    ("pull up the budget spreadsheet", "~/Documents/budget-q3.xlsx"),
+    ("show me my tax pdf", "~/Documents/taxes-2025.pdf"),
+    ("can you please open the project plan", "~/Documents/project-plan.docx"),
+    ("open the most recent screenshot", "~/Desktop/Screenshot 2026-12-16.png"),
+])
+def test_open_a_named_file(text, path):
+    res, calls = run(text)
+    assert res.source == "skill:files"
+    assert ("open_file", {"path": path}) in calls
+
+
+@pytest.mark.parametrize("text", ["open my email", "open my notes", "open the door", "open the pod bay doors"])
+def test_open_named_leaves_apps_and_non_files_alone(text):
+    res, calls = run(text)
+    assert res.source != "skill:files"
+
+
+def test_open_named_missing_file_opens_nothing():
+    res, calls = run("open the passport scan")
+    assert not any(t == "open_file" for t, _ in calls)
+    assert "couldn't find" in res.message.lower()
+
+
+@pytest.mark.parametrize("text,to,subject,body_has", [
+    ("reply to sarah saying thanks", "sarah.chen@example.com", "Re: Q3 budget review", "Thanks"),
+    ("write back to john and tell him friday works", "john@example.com", "Re: Friday meeting", "Friday works"),
+    ("respond to john about friday", "john@example.com", "Re: Friday meeting", "friday"),
+])
+def test_reply_to_a_person(text, to, subject, body_has):
+    res, calls = run(text)
+    compose = [a for t, a in calls if t == "gmail_compose"]
+    assert compose and compose[0]["to"] == to and compose[0]["subject"] == subject
+    assert body_has in compose[0]["body"]
+
+
+@pytest.mark.parametrize("text,to,files", [
+    ("reply to sarah and attach the budget spreadsheet", "sarah.chen@example.com", ["budget-q3.xlsx"]),
+    ("attach my resume to an email to john", "john@example.com", ["resume-2026.pdf"]),
+    ("email john saying hi and attach the project plan", "john@example.com", ["project-plan.docx"]),
+    ("email sarah about the trip, and also attach the tax pdf", "sarah.chen@example.com", ["taxes-2025.pdf"]),
+])
+def test_more_ways_to_attach(text, to, files):
+    res, calls = run(text)
+    compose = [a for t, a in calls if t == "gmail_compose"]
+    assert compose and compose[0]["to"] == to
+    assert [p.rsplit("/", 1)[-1] for p in compose[0]["attachments"]] == files
+    assert "attach" not in compose[0]["subject"].lower()
+
+
+def test_thanks_after_say_verb_is_kept():
+    from prototype.text import normalize
+    assert normalize("reply to sarah saying thanks") == "reply to sarah saying thanks"
+    assert normalize("open safari thanks") == "open safari"
+
+
+def test_send_person_any_file_noun():
+    res, calls = run("can you send sarah the project plan")
+    compose = [a for t, a in calls if t == "gmail_compose"]
+    assert compose[0]["attachments"] == ["~/Documents/project-plan.docx"]
+
+
+def test_weak_file_noun_with_no_file_is_a_plain_email():
+    res, calls = run("send john the plan for tomorrow")
+    compose = [a for t, a in calls if t == "gmail_compose"]
+    assert compose and "attachments" not in compose[0]
+    assert "no attachment" in res.message
+
+
+def test_strong_file_noun_with_no_file_opens_nothing():
+    res, calls = run("send my passport scan to john")
+    assert not any(t == "gmail_compose" for t, _ in calls)

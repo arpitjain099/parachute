@@ -198,6 +198,38 @@ def run(agent: "Agent", cmd: str, res: AgentRunResult) -> bool:
     return True
 
 
+def parse_open_named(cmd: str) -> Optional[str]:
+    """'open my resume' / 'pull up the budget spreadsheet' -> the file phrase, else None.
+    Only phrases that end in a file noun, so 'open my email' or 'open the door' stay out."""
+    from .gmail import _ANY_FILE
+
+    m = re.fullmatch(_VERB + r" (?P<phrase>(?:my|the|our) [a-z0-9 .'-]*?\b" + _ANY_FILE + r")", cmd)
+    if not m:
+        return None
+    kind, terms = _terms(re.sub(r"^(?:my|the|our)\s+", "", m.group("phrase")))
+    return m.group("phrase") if terms or kind else None
+
+
+def open_named(agent: "Agent", cmd: str, res: AgentRunResult) -> bool:
+    phrase = parse_open_named(cmd)
+    if phrase is None:
+        return False
+    res.source = "skill:files"
+    paths, why = find_file(agent, phrase, res)
+    if not paths:
+        res.message = why
+        return True
+    opened = []
+    for p in paths[:3]:
+        o = agent.exec_call(ToolCall("open_file", {"path": p}), res)
+        if not o.ok:
+            res.message = str(o.output or o.blocked_reason)
+            return True
+        opened.append(p.rsplit("/", 1)[-1])
+    res.message = "Opened " + ", ".join(opened) + "."
+    return True
+
+
 # ---------------------------------------------------------------- one file from a phrase
 
 _NOUN_KIND = {
@@ -224,12 +256,38 @@ def _terms(phrase: str) -> Tuple[str, List[str]]:
     return kind, terms
 
 
+# "this", "these files", "the selected file", "what i selected": the Finder selection
+SELECTION = re.compile(r"(?:this|these|those)(?: (?:file|files|one|ones|document|documents|pdf|pdfs|photo|photos|picture|pictures|image|images))?"
+                       r"|(?:the |my )?(?:selected|highlighted) (?:file|files|items?|ones?|documents?|photos?)|(?:the |my )?selection"
+                       r"|(?:what|everything|the files?|the ones?) i(?:'ve| have)? (?:selected|highlighted)")
+
+
+def selected_files(agent: "Agent", res: AgentRunResult) -> Tuple[List[str], str]:
+    from ..tools import attachment_problem
+
+    r = agent.exec_call(ToolCall("finder_selection", {}), res)
+    out = r.output if r.ok and isinstance(r.output, dict) else {}
+    if not r.ok:
+        return [], str(r.output or r.blocked_reason or "I couldn't read the Finder selection.")
+    if out.get("note"):
+        return [], "I can only send what is selected in Finder. Click the file in Finder, then say it again."
+    files = [f["path"] for f in out.get("files", []) if f.get("kind") not in ("folder", "app")]
+    if not files:
+        return [], "Nothing is selected in Finder. Select the file first, then say it again."
+    bad = [p for p in files if attachment_problem(p)]
+    if bad:
+        return [], f"I won't attach {bad[0].rsplit('/', 1)[-1]}: " + str(attachment_problem(bad[0]))
+    return files[:5], ""
+
+
 def find_file(agent: "Agent", phrase: str, res: AgentRunResult) -> Tuple[List[str], str]:
     """Paths for 'my resume', 'the march invoice', 'the latest screenshot', 'the
     invoices' (plural: every match, up to 5), or ([], why). Asks the user to pick
     when several files fit a singular phrase equally well."""
     from ..tools import attachment_problem
 
+    if SELECTION.fullmatch(phrase.strip().lower()):
+        return selected_files(agent, res)
     phrase = re.sub(r"^(?:my|the|this|that|our|a|an)\s+", "", phrase.strip().lower())
     order = re.match(r"(?:newest|latest|most recent|last|recent|oldest) ", phrase)
     if order:  # "the latest screenshot (on my desktop)": newest by age, not by name

@@ -41,7 +41,7 @@ EDITABLE = {
 }
 
 KIND_BY_TOOL = {
-    "move_files": "files", "trash_files": "files", "search_files": "files", "list_folder": "files",
+    "move_files": "files", "trash_files": "files", "search_files": "files", "list_folder": "files", "finder_selection": "files",
     "open_file": "files", "undo_last": "files",
     "remember": "memory", "recall": "memory", "forget": "memory",
     "gmail_search": "mail", "gmail_compose": "mail",

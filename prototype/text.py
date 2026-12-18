@@ -21,6 +21,13 @@ _LEADING_FILLERS = re.compile(
     r"go ahead and|let's|lets|just|kindly)\b[\s,]*)+",
 )
 _TRAILING_FILLERS = re.compile(r"(?:[\s,]+(?:please|for me|right now|now|thanks|thank you|thx))+$")
+# "reply to sarah saying thanks": after a say-verb the "thanks" is the message itself
+_SAY_END = re.compile(r"\b(?:say|saying|said|tell (?:him|her|them)|telling (?:him|her|them)|that|note|with)$")
+
+
+def _strip_tail(rx: "re.Pattern[str]", t: str) -> str:
+    out = rx.sub("", t).strip()
+    return t if out != t and _SAY_END.search(out) else out
 
 
 def words_to_number(phrase: str) -> Optional[int]:
@@ -64,7 +71,7 @@ def normalize(utterance: str) -> str:
     while prev != t:
         prev = t
         t = _LEADING_FILLERS.sub("", t).strip()
-        t = _TRAILING_FILLERS.sub("", t).strip()
+        t = _strip_tail(_TRAILING_FILLERS, t)
     return t
 
 
@@ -152,7 +159,7 @@ def command_form(norm: str) -> Optional[str]:
     while prev != t:
         prev = t
         t = _POLITE_LEAD.sub("", t).strip()
-        t = _POLITE_TAIL.sub("", t).strip()
+        t = _strip_tail(_POLITE_TAIL, t)
     for pat, rep in _MEMORY_REWRITES:
         t = re.sub(pat, rep, t)
     if "mail" in t:

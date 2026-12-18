@@ -167,3 +167,40 @@ def test_fresh_download_found_without_spotlight(monkeypatch):
     res = a.handle("email my boarding pass to john")
     compose = [c for c in res.calls if c.tool == "gmail_compose"]
     assert compose and compose[0].args["attachments"] == ["~/Downloads/boarding-pass-SFO.pdf"]
+
+
+# ---------------------------------------------------------------- Finder selection
+
+@pytest.mark.parametrize("text", ["email this to john", "send these files to john", "send the selected file to john",
+                                  "forward what i selected to john"])
+def test_this_means_the_finder_selection(text):
+    res = agent().handle(text)
+    tools = [c.tool for c in res.calls]
+    assert "finder_selection" in tools
+    compose = [c.args for c in res.calls if c.tool == "gmail_compose"]
+    assert compose and compose[0]["attachments"] == ["~/Downloads/invoice-march.pdf"]
+    assert compose[0]["subject"].lower() == "invoice march"
+
+
+def test_empty_finder_selection_opens_no_draft():
+    a = agent()
+    a.runner.hands.selection = []
+    res = a.handle("email this to john")
+    assert not any(c.tool == "gmail_compose" for c in res.calls)
+    assert "Select the file" in res.message
+
+
+def test_finder_selection_still_obeys_attachment_policy():
+    a = agent()
+    a.runner.hands.selection = ["~/.ssh/id_ed25519"]
+    res = a.handle("email this to john")
+    assert not any(c.tool == "gmail_compose" for c in res.calls)
+    assert "won't attach" in res.message
+
+
+def test_finder_selection_in_background_is_not_used(tmp_path, monkeypatch):
+    from prototype import osa
+    from prototype.tools_mac import MacHands
+    monkeypatch.setattr(osa, "run", lambda name, args, timeout=30: "!background")
+    out = MacHands.finder_selection(MacHands.__new__(MacHands))
+    assert out["count"] == 0 and out["note"]

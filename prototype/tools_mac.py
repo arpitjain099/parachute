@@ -290,6 +290,19 @@ class MacHands(MemoryToolsMixin):
             ],
         }
 
+    def finder_selection(self) -> Dict[str, Any]:
+        """What is selected in Finder right now, for "email this to john"."""
+        out = osa.run("finder_selection", [], timeout=10)
+        if out.strip() == "!background":
+            return {"count": 0, "files": [], "note": "Finder is not the front window"}
+        files = []
+        for line in out.splitlines():
+            p = Path(line.strip())
+            if not line.strip() or not p.exists():
+                continue
+            files.append({"path": str(p).rstrip("/").replace(str(self.home), "~", 1), "kind": kind_of(p)})
+        return {"count": len(files), "files": files[:20]}
+
     def list_folder(self, path: str, older_than_days: Optional[int] = None, sort: str = "newest") -> Dict[str, Any]:
         folder = expand_path(path, self.home)
         if not folder.is_dir():
