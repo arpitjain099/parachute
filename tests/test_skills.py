@@ -464,7 +464,7 @@ def test_evening_hour_is_pm():
 def test_calendar_questions(text, when):
     res, calls = run(text)
     assert calls[0] == ("list_events", when)
-    assert "event" in res.message or res.message.startswith("Next: ")
+    assert "event" in res.message or res.message.startswith(("Next: ", "Nothing"))  # the fake has no weekend events
 
 
 @pytest.mark.parametrize("text,title,all_day", [

@@ -227,3 +227,19 @@ def test_other_origins_cannot_answer_prompts(server):
     port, _ = server
     code, _ = call(port, "/api/ui/answer", {"id": "x", "answer": "confirm"}, headers={"Origin": "https://evil.example"})
     assert code == 403
+
+
+def test_onboarding_shows_handy_connected_once_it_is(server, monkeypatch):
+    # Regression: the check compared hook_status() with "installed", a value it never returns,
+    # so a connected Handy still showed a "Connect Handy" button.
+    from prototype import handy
+    port, _ = server
+    monkeypatch.setattr(handy, "installed", lambda: True)
+    monkeypatch.setattr(handy, "running", lambda: True)
+    monkeypatch.setattr(handy, "version", lambda: "0.10.3")
+    monkeypatch.setattr(handy, "settings_status", lambda p: (True, []))
+    monkeypatch.setattr(handy, "hook_status", lambda: "ok")
+    status, body = call(port, "/api/onboarding")
+    assert status == 200 and body["handy"]["connected"] is True
+    monkeypatch.setattr(handy, "hook_status", lambda: "missing")
+    assert call(port, "/api/onboarding")[1]["handy"]["connected"] is False

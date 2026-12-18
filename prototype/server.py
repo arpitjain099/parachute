@@ -238,7 +238,7 @@ class SettingsAPI:
         connected = False
         if h_installed:
             try:
-                connected = handy.settings_status(port)[0] and handy.hook_status() == "installed"
+                connected = handy.settings_status(port)[0] and handy.hook_status() == "ok"
             except Exception:
                 connected = False
         try:
