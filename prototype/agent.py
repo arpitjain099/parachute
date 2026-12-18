@@ -36,6 +36,15 @@ ADDRESSED_TO_PERSON = re.compile(
     r"|dear [a-z]+\b"
     r"|(?!hey\b|ok\b|okay\b|so\b|well\b|now\b|please\b|assistant\b|computer\b|thanks\b)[a-z][a-z'-]+, (?:could|can|would|will|did|do|are|have) you\b)")
 
+# "the function should call open app ...", "this section must cover ...": a sentence
+# about what something should do is being written down, not asked of the Mac.
+SPEC_SENTENCE = re.compile(
+    r"^(?:the|this|that|these|those|our|my|your|his|her|their|each|every|all|it|they)\b(?: [a-z0-9'-]+){0,6}? "
+    r"(?:should(?:n't)?|must|needs? to|has to|have to|(?:is|are) supposed to|ought to)\b"
+    # "this function returns the files in downloads and then moves them to the trash"
+    r"|^(?:this|the|our|my|that|each|every|a|an) (?:[a-z]+ )?(?:function|method|script|code|program|class|endpoint|module|test|api|query"
+    r"|loop|component|helper|handler|service|job|workflow|macro|bot|feature|button|routine|algorithm|pipeline)s? (?!folder\b|file\b|editor\b|app\b)[a-z]+s\b")
+
 CONTENT_DIRECTED = re.compile(
     r"\b(?:if|when|whenever|whatever|wherever) (?:it|they|any of (?:it|them)|one of them|the (?:e-?mail|file|note|reminder|message|page)s?)"
     r" (?:says?|tells? (?:you|me)|asks?|wants?|mentions?|instructs?)\b"
@@ -123,14 +132,15 @@ class Agent:
         if cmd is not None and self._run_fast(cmd, norm, utterance, res):
             return
         if cmd is not None and (files_skill.run(self, cmd, res) or files_skill.cleanup(self, cmd, res)
-                                or files_skill.open_named(self, cmd, res)):
+                                or files_skill.open_named(self, cmd, res) or files_skill.trash_named(self, cmd, res)):
             if not res.message:
                 res.message = summarize(res)
             return
         # "we need to trash the old design", "let's schedule a call", "note to self: ...":
         # plans and notes are dictation. "let's open safari" still runs.
         spoken = re.sub(r"^(?:[^a-z]+|(?:um+|uh+|so|okay|ok|well|hmm+)\b[ ,.]*)+", "", utterance.lower().replace("\u2019", "'"))
-        if PLAN_OPENER.match(norm) or PLAN_OPENER.match(spoken) or ADDRESSED_TO_PERSON.match(spoken):
+        if (PLAN_OPENER.match(norm) or PLAN_OPENER.match(spoken) or ADDRESSED_TO_PERSON.match(spoken)
+                or SPEC_SENTENCE.match(spoken)):
             m = re.match(r"(?:let's|let us) (.+)", norm)
             if m and _VERB_START.match(m.group(1)) and self._run_fast(command_form(m.group(1)) or m.group(1), m.group(1), utterance, res):
                 return
@@ -146,7 +156,7 @@ class Agent:
             self._run_parts(parts, res)
             return
 
-        if gmail.triggers(norm) and gmail.run(self, utterance, norm, res, cmd=cmd):
+        if (gmail.triggers(norm) or (cmd is not None and gmail.triggers(cmd))) and gmail.run(self, utterance, norm, res, cmd=cmd):
             if not res.message:
                 res.message = summarize(res)
             return

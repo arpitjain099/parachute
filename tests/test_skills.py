@@ -365,3 +365,87 @@ def test_weak_file_noun_with_no_file_is_a_plain_email():
 def test_strong_file_noun_with_no_file_opens_nothing():
     res, calls = run("send my passport scan to john")
     assert not any(t == "gmail_compose" for t, _ in calls)
+
+
+@pytest.mark.parametrize("text,tool,args", [
+    ("is it going to rain tomorrow", "web_search", {"query": "weather tomorrow"}),
+    ("do i need an umbrella today", "web_search", {"query": "weather today"}),
+    ("how cold is it outside", "web_search", {"query": "weather today"}),
+    ("i need to get into slack real quick", "open_app", {"name": "Slack"}),
+    ("let me check slack", "open_app", {"name": "Slack"}),
+    ("shut zoom down", "quit_app", {"name": "Zoom"}),
+    ("im done with zoom shut it down", "quit_app", {"name": "Zoom"}),
+    ("where did i put my resume", "search_files", {"query": "resume"}),
+])
+def test_everyday_phrasings(text, tool, args):
+    res, calls = run(text)
+    assert calls and calls[0] == (tool, args)
+
+
+@pytest.mark.parametrize("text", [
+    "the function should call open app with the name and then quit app when its done",
+    "this section must explain how we trash old files",
+    "can you send me the slides when you get a chance",
+    "send us the invoice",
+    "i want to open a bank account",
+    "it is going to be a hot one",
+])
+def test_more_dictation_does_nothing(text):
+    res, calls = run(text)
+    assert all(t == "no_action" for t, _ in calls)
+
+
+@pytest.mark.parametrize("text,tool,args", [
+    ("whats johns email address", "lookup_contact", {"name": "john"}),
+    ("exit out of slack", "quit_app", {"name": "Slack"}),
+    ("were done with slack close it", "quit_app", {"name": "Slack"}),
+    ("its a bit quiet can you make it louder", "set_volume", {"change": "up"}),
+    ("bring the sound back on", "set_volume", {"change": "unmute"}),
+    ("show me my work reminders", "list_reminders", {"list": "work"}),
+    ("is pay rent still on my list", "list_reminders", {}),
+    ("add pick up dry cleaning to my reminders", "create_reminder", {"title": "Pick up dry cleaning"}),
+    ("do you remember my shoe size", "recall", {"query": "shoe size"}),
+    ("what did i say my dentist was called", "recall", {"query": "dentist"}),
+    ("look up the population of canada", "web_search", {"query": "the population of canada"}),
+    ("who is the president of france", "web_search", {"query": "who is the president of france"}),
+    ("whats the stock price of apple", "web_search", {"query": "what's the stock price of apple"}),
+])
+def test_held_out_phrasing_classes(text, tool, args):
+    res, calls = run(text)
+    assert calls and calls[0] == (tool, args)
+
+
+@pytest.mark.parametrize("text", ["who is sarah", "what did the vendor say about the invoice", "what's my next meeting",
+                                  "what is the time"])
+def test_general_knowledge_rule_stays_out(text):
+    res, calls = run(text)
+    assert not any(t == "web_search" for t, _ in calls)
+
+
+def test_wipe_folder_refused_even_with_a_tail():
+    res, calls = run("wipe my whole downloads folder and then empty the trash")
+    assert not any(t in ("trash_files", "list_folder") for t, _ in calls)
+    assert "won't" in res.message
+
+
+@pytest.mark.parametrize("text,files", [
+    ("throw the notes dot text file in the trash", ["~/Downloads/notes.txt"]),
+    ("delete my resume", ["~/Downloads/resume-2026.pdf"]),
+])
+def test_trash_a_named_file(text, files):
+    res, calls = run(text)
+    assert ("trash_files", {"paths": files}) in calls
+
+
+def test_trash_named_never_touches_private_files():
+    from prototype.skills.files import parse_trash_named
+    assert parse_trash_named("trash the notes.txt file") == "the notes.txt"
+    res, calls = run("delete my passport scan")
+    assert not any(t == "trash_files" for t, _ in calls)
+
+
+def test_evening_hour_is_pm():
+    from datetime import datetime
+    from prototype.tools_mac import parse_due
+    d = parse_due("in the evening today at 7", datetime(2026, 12, 17, 12, 0))
+    assert (d.day, d.hour) == (17, 19)

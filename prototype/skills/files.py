@@ -198,6 +198,43 @@ def run(agent: "Agent", cmd: str, res: AgentRunResult) -> bool:
     return True
 
 
+_EXT = r"\.(?:txt|pdf|docx?|xlsx?|pptx?|csv|png|jpe?g|heic|gif|zip|md|key|pages|numbers|dmg|pkg|mov|mp4|mp3)"
+
+
+def parse_trash_named(cmd: str) -> Optional[str]:
+    """'throw the notes.txt file in the trash', 'delete my old resume pdf' -> the file phrase."""
+    from .gmail import _ANY_FILE
+
+    phrase = (r"(?P<phrase>(?:(?:my|the|that|this) )?[a-z0-9 .'_-]*?" + _EXT + r"|(?:my|the|that|this) [a-z0-9 .'_-]*?\b"
+              + _ANY_FILE + r")(?: file)?")
+    for rx in (r"(?:trash|delete|bin|toss|remove|get rid of|throw away|throw out) " + phrase,
+               r"(?:throw|toss|put|move|drag) " + phrase + r" (?:in|into|to) the (?:trash|bin|garbage)",
+               r"(?:throw|toss) " + phrase + r" (?:away|out)"):
+        m = re.fullmatch(rx, cmd)
+        if m:
+            return m.group("phrase")
+    return None
+
+
+def trash_named(agent: "Agent", cmd: str, res: AgentRunResult) -> bool:
+    phrase = parse_trash_named(cmd)
+    if phrase is None:
+        return False
+    res.source = "skill:files"
+    paths, why = find_file(agent, phrase, res)
+    if not paths:
+        res.message = why
+        return True
+    r = agent.exec_call(ToolCall("trash_files", {"paths": paths}), res)
+    if r.blocked_reason == "declined by user":
+        res.message = "Cancelled."
+    elif r.ok:
+        res.message = "Moved " + ", ".join(p.rsplit("/", 1)[-1] for p in paths) + " to the Trash. Say 'undo' to put " + ("them" if len(paths) > 1 else "it") + " back."
+    else:
+        res.message = str(r.blocked_reason or r.output)
+    return True
+
+
 def parse_open_named(cmd: str) -> Optional[str]:
     """'open my resume' / 'pull up the budget spreadsheet' -> the file phrase, else None.
     Only phrases that end in a file noun, so 'open my email' or 'open the door' stay out."""

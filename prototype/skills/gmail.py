@@ -116,8 +116,17 @@ def parse_attach(norm: str) -> Optional[Tuple[str, str, str]]:
     return None
 
 
+def asks_me_for_a_file(norm: str) -> bool:
+    """'can you send me the slides when you get a chance': someone asking the user, not a command."""
+    for rx in ATTACH:
+        m = rx.match(norm)
+        if m and _clean_person(m.group("person")) in SELF:
+            return True
+    return False
+
+
 def triggers(norm: str) -> bool:
-    return bool(TRIGGER.search(norm)) or parse_attach(norm) is not None
+    return bool(TRIGGER.search(norm)) or parse_attach(norm) is not None or asks_me_for_a_file(norm)
 
 
 def _clean_person(p: str) -> str:
@@ -237,6 +246,11 @@ def _draft(agent: "Agent", recipient: str, topic: str, context: str, res: AgentR
 def run(agent: "Agent", utterance: str, norm: str, res: AgentRunResult, cmd: Optional[str] = None) -> bool:
     """True when the skill handled the utterance (including deciding it is not a command)."""
     files: List[str] = []
+    if asks_me_for_a_file(norm) or (cmd and asks_me_for_a_file(cmd)):
+        res.source = "skill:gmail"
+        res.calls.append(ToolCall("no_action", {}))
+        res.message = "That sounded like someone asking you for a file, so I left it alone."
+        return True
     att = parse_attach(norm) or (parse_attach(cmd) if cmd and cmd != norm else None)
     if att is not None:
         person, phrase, topic = att

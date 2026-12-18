@@ -33,6 +33,57 @@ GMAIL_READY_JS = ('(function(){if(location.hostname==="accounts.google.com")retu
                   'return document.querySelector(\'input[type="file"][name="Filedata"]\')?"ready":"";})();')
 ATTACH_CHUNK = 900_000  # base64 characters per AppleScript call
 MAX_ATTACHMENTS_TOTAL_MB = 25
+CALENDAR_SRC = Path(__file__).parent / "helpers" / "calendar.swift"
+CALENDAR_BUNDLED = Path(__file__).parent / "bin" / "va-calendar"
+
+
+def calendar_helper() -> Path:
+    """The EventKit helper: bundled in the app, or compiled once from source in a checkout."""
+    if CALENDAR_BUNDLED.is_file():
+        return CALENDAR_BUNDLED
+    built = STATE_DIR / "bin" / "va-calendar"
+    if built.is_file() and built.stat().st_mtime >= CALENDAR_SRC.stat().st_mtime:
+        return built
+    if not shutil.which("swiftc"):
+        raise ToolError("Calendar needs the Xcode command line tools once: run xcode-select --install")
+    built.parent.mkdir(parents=True, exist_ok=True)
+    r = subprocess.run(["swiftc", "-O", "-o", str(built), str(CALENDAR_SRC)], capture_output=True, text=True, timeout=300)
+    if r.returncode != 0:
+        raise ToolError("couldn't build the calendar helper: " + r.stderr.strip()[-300:])
+    return built
+
+
+def calendar_run(args: List[str], timeout: float = 100) -> str:
+    try:
+        r = subprocess.run([str(calendar_helper())] + args, capture_output=True, text=True, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        raise ToolError("Calendar didn't answer. If macOS is asking for Calendar access, allow it and try again.")
+    if r.returncode != 0:
+        raise ToolError(r.stderr.strip() or f"calendar helper failed ({r.returncode})")
+    return r.stdout
+
+
+def day_range(when: str, days: int = 1, now: Optional[datetime] = None) -> "tuple[datetime, datetime]":
+    """'today', 'tomorrow', 'friday', 'this week', 'next week', '2026-12-18' -> (start, end) at midnight."""
+    now = now or datetime.now()
+    today = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    w = (when or "today").strip().lower()
+    if w in ("this week", "the week", "week"):
+        return today, today + timedelta(days=7 - today.weekday())
+    if w == "next week":
+        start = today + timedelta(days=7 - today.weekday())
+        return start, start + timedelta(days=7)
+    if w in ("this weekend", "the weekend", "weekend"):
+        start = today + timedelta(days=max(0, 5 - today.weekday()))
+        return start, today + timedelta(days=7 - today.weekday())
+    if w in ("today", "tonight", ""):
+        start = today
+    else:
+        d = parse_due(w, now)
+        if d is None:
+            raise ToolError(f"couldn't read the day '{when}'")
+        start = d.replace(hour=0, minute=0, second=0, microsecond=0)
+    return start, start + timedelta(days=max(1, min(int(days or 1), 31)))
 
 KIND_EXT = {
     "pdf": {"pdf"},
@@ -565,6 +616,34 @@ class MacHands(MemoryToolsMixin):
             suffix = f" (couldn't read the time '{due}', so it has no due date)"
         return f"Added '{title}' to {lst}{suffix}"
 
+    def list_events(self, when: str = "today", days: int = 1) -> Dict[str, Any]:
+        start, end = day_range(when, days)
+        out = calendar_run(["list", start.strftime("%Y-%m-%dT%H:%M:%S"), end.strftime("%Y-%m-%dT%H:%M:%S")])
+        events = []
+        for line in out.splitlines():
+            try:
+                e = json.loads(line)
+            except ValueError:
+                continue
+            events.append({k: e.get(k) for k in ("title", "start", "end", "all_day", "calendar", "location")})
+        return {"from": start.strftime("%Y-%m-%d"), "to": end.strftime("%Y-%m-%d"), "count": len(events),
+                "events": events, "untrusted": True}
+
+    def create_event(self, title: str, start: str, end: str = "", all_day: bool = False, calendar: str = "") -> str:
+        begin = _event_time(start)
+        if begin is None:
+            raise ToolError(f"couldn't read the time '{start}'")
+        finish = _event_time(end) if end else None
+        if all_day:
+            begin = begin.replace(hour=0, minute=0)
+            finish = begin + timedelta(days=1)
+        if finish is None or finish <= begin:
+            finish = begin + timedelta(hours=1)
+        cal = calendar_run(["add", title, begin.strftime("%Y-%m-%dT%H:%M:%S"), finish.strftime("%Y-%m-%dT%H:%M:%S"),
+                            calendar or "", "1" if all_day else "0"]).strip()
+        when = begin.strftime("%a %b %d") if all_day else begin.strftime("%a %b %d %I:%M %p").replace(" 0", " ")
+        return f"Added '{title}' to {cal or 'your calendar'} on {when}."
+
     def list_reminders(self, list: str = "") -> Dict[str, Any]:  # noqa: A002
         out = osa.run("reminders_list", [list] if list else [], timeout=60)
         items = []
@@ -596,10 +675,25 @@ def _spoken_date(t: str) -> str:
         mins = m.group(2) or "00"
         if h > 12:
             return f"at {h}:{mins}"
+        if evening and h < 12:
+            return f"at {h}:{mins} pm"
+        if morning:
+            return f"at {h}:{mins} am"
         return f"at {h}:{mins} {'am' if 7 <= h <= 11 else 'pm'}"
+
+    evening = re.search(r"\b(?:evening|tonight|night|afternoon)\b", t)
+    morning = re.search(r"\bmorning\b", t)
 
     t = re.sub(r"\bat (\d{1,2})(?::(\d{2}))?(?!\s*(?:[ap]\.?m|\d|o'?clock))", clock, t)
     return t
+
+
+def _event_time(text: str) -> Optional[datetime]:
+    t = (text or "").strip()
+    try:
+        return datetime.fromisoformat(t)
+    except ValueError:
+        return parse_due(t) if t else None
 
 
 def parse_due(text: str, now: Optional[datetime] = None) -> Optional[datetime]:

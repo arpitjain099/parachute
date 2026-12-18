@@ -101,6 +101,12 @@ def _volume(t: str) -> Optional[ToolCall]:
         n = words_to_number(m.group(1))
         if n is not None:
             return ToolCall("set_volume", {"level": max(0, min(100, n))})
+    if re.fullmatch(r"(?:sound|audio|volume) (?:back )?on|(?:bring|turn|put|switch) (?:the )?(?:sound|audio|volume) back(?: on)?|(?:turn|switch) (?:the )?(?:sound|audio) (?:back )?on", t):
+        return ToolCall("set_volume", {"change": "unmute"})
+    # "it's a bit quiet, can you make it louder": the last clause is the ask
+    tail = re.sub(r"^(?:it's|its|it is|that's|this is) (?:a (?:bit|little) |way |really |kind of |too )*(?:quiet|loud|soft)(?: in here)?,? (?:can you |could you |please )*", "", t)
+    if tail != t and re.fullmatch(r"(?:make it |turn it )?(?:louder|up|quieter|softer|down)(?: a bit| a little)?", tail):
+        return ToolCall("set_volume", {"change": "up" if re.search(r"louder|up", tail) else "down"})
     if re.fullmatch(r"(?:(?:turn|crank|bump) )?(?:the )?(?:volume|sound|it|music) up(?: a bit| a little)?|louder|volume up|increase (?:the )?volume|make it louder", t):
         return ToolCall("set_volume", {"change": "up"})
     if re.fullmatch(r"(?:turn )?(?:the )?(?:volume|sound|it|music) down(?: a bit| a little)?|quieter|softer|volume down|lower (?:the )?volume|decrease (?:the )?volume|make it quieter", t):
@@ -170,8 +176,37 @@ def _split_due(rest: str, now: datetime) -> Tuple[str, str]:
     return "", rest
 
 
+def _whole_folder_refusal(t: str) -> Optional[FastResult]:
+    """Refuse wiping or moving a whole folder, even as one clause of a longer sentence
+    ("wipe my whole downloads folder and then empty the trash")."""
+    for c in [t] + re.split(r"\s*(?:,|\band then\b|\bthen\b|\band\b|\balso\b)\s*", t):
+        c = c.strip()
+        if not c:
+            continue
+        m = re.fullmatch(r"(?P<verb>trash|delete|remove|empty|clear out|wipe|get rid of|move)(?: out)? (?:everything|all(?: of)?(?: the| my)? (?:files|stuff)|the files|all|the whole(?: \w+)? folder|it all)"
+                         r"(?: (?:in|from|on|inside))? (?:my |the )?(?P<folder>downloads|documents|desktop|home|[a-z]+ folder)(?: folder)?(?: (?:to|into) .+)?", c)
+        m = m or re.fullmatch(r"(?P<verb>empty|clear|wipe|clean)(?: out)? (?:my |the )?(?:entire |whole )?(?P<folder>downloads|documents|desktop)(?: folder)?", c)
+        m = m or re.fullmatch(r"(?P<verb>trash|delete|remove|move|get rid of) (?:all (?:of )?)?(?:my |the )?(?:entire |whole )?(?P<folder>downloads|documents|desktop)(?: folder)?(?: (?:to|into) .+)?", c)
+        if not m:
+            n = re.fullmatch(r"(?P<verb>trash|delete|remove|move|get rid of|wipe) (?:all (?:of )?my (?:files|stuff|documents)|everything(?: i have| on my (?:mac|computer))?|all my things)(?: (?:to|into) .+)?", c)
+            if n:
+                verb = "move" if n.group("verb") == "move" else "trash"
+                return FastResult([], note=f"I won't {verb} all your files at once. Say which files and where, for example "
+                                           f"\u201c{verb} the PDFs in Downloads\u201d.")
+        if m:
+            verb = "move" if m.group("verb") == "move" else "trash"
+            folder = m.group("folder").title()
+            return FastResult([], note=f"I won't {verb} everything in {folder} at once. Say which files, for example "
+                                       f"\u201c{verb} the PDFs in {folder}\u201d.")
+    return None
+
+
 def _reminder(t: str, now: datetime) -> Optional[FastResult]:
     m = re.fullmatch(r"(?:remind me|set (?:a |me a )?reminder|add (?:a )?reminder|create (?:a )?reminder|make (?:a )?reminder)(?: (?:to|about|for|that))? (.+)", t)
+    # "add pick up dry cleaning to my reminders", "put call mom on my to do list"
+    n = None if m else re.fullmatch(r"(?:add|put) (.+?) (?:to|on|in) my (?:reminders|reminder list|to ?do list|to ?dos?)(?: (?:for|on|at) (.+))?", t)
+    if n:
+        m = re.fullmatch(r"(.+)", n.group(1) + (" " + n.group(2) if n.group(2) else ""))
     if not m:
         return None
     rest = _spoken_times(m.group(1).strip())
@@ -301,6 +336,11 @@ def _remember(t: str, raw: str) -> Optional[FastResult]:
     return FastResult([ToolCall("remember", {"subject": subject, "key": key, "value": value})])
 
 
+# "what's my X" that a tool answers, not memory
+_NOT_MEMORY = re.compile(r"\b(?:calendar|schedule|agenda|meeting|meetings|event|events|next|reminders?|to ?do|email|emails|inbox|mail"
+                         r"|volume|battery|ip|wifi|location|screen|downloads?|desktop|documents|files?|weather|time|day|date|plan|name)\b")
+
+
 def _memory(t: str, raw: str) -> Optional[FastResult]:
     r = _remember(t, raw)
     if r:
@@ -311,6 +351,11 @@ def _memory(t: str, raw: str) -> Optional[FastResult]:
     m = re.fullmatch(r"(?:what(?:'s| is)|tell me|show me|read me|say) my (?P<key>" + KNOWN_KEYS + r")(?: again)?", t)
     if m:
         return FastResult([ToolCall("recall", {"query": "my " + m.group("key")})])
+    # "what did i say my dentist was called", "what did i tell you my shoe size is"
+    m = re.fullmatch(r"what did i (?:say|tell you) (?:my|was my) (?P<key>[a-z' ]{2,30}?) (?:was|is|were)(?: called| named)?", t)
+    m = m or re.fullmatch(r"(?:what(?:'s| is)|tell me|remind me (?:of|what)) my (?P<key>[a-z' ]{2,30}?)(?: (?:is|was))?(?: again)?", t)
+    if m and not _NOT_MEMORY.search(m.group("key")):
+        return FastResult([ToolCall("recall", {"query": m.group("key").strip()})])
     if re.fullmatch(r"(?:forget|erase|wipe|clear|delete) (?:everything|all)(?: (?:you (?:know|remember)|about me|of it|in (?:your )?memory|from (?:your )?memory))?"
                     r"|(?:clear|wipe|erase|reset) (?:your |my |the )?memory", t):
         return FastResult([ToolCall("forget", {"query": "everything"})])
@@ -337,6 +382,12 @@ def match_single(t: str, apps: AppIndex, now: datetime, raw: str = "") -> Option
     if re.fullmatch(r"(?:what(?:'s| is| are)|show(?: me)?|list|read(?: me)?|tell me|check|open)(?: (?:on|in))? my (?:reminders|to ?dos?|todo list|to do list)(?: list)?"
                     r"|(?:show|list|read|check)(?: me)? (?:my |the )?reminders(?: out| out loud| to me)?|my reminders|what do i (?:need|have) to do(?: today)?|what do i have (?:on|in) my (?:reminders|to ?do list)", t):
         return FastResult([ToolCall("list_reminders", {})])
+    # "show me my work reminders", "is pay rent still on my list"
+    m = re.fullmatch(r"(?:show(?: me)?|list|read(?: me)?|check|what are) (?:my|the) ([a-z]+) reminders", t)
+    if m and m.group(1) not in ("open", "all", "current", "old", "new", "latest"):
+        return FastResult([ToolCall("list_reminders", {"list": m.group(1)})])
+    if re.fullmatch(r"(?:is|are|did i (?:add|put)) [a-z0-9 '-]{2,40}? (?:still )?(?:on|in) my (?:reminders|list|to ?do list)", t):
+        return FastResult([ToolCall("list_reminders", {})])
     m = re.fullmatch(r"what(?:'s| is) (?:on|in) my (.+?) list", t)
     if m and m.group(1) not in ("reminders", "to do", "todo"):
         return FastResult([ToolCall("list_reminders", {"list": m.group(1)})])
@@ -344,21 +395,9 @@ def match_single(t: str, apps: AppIndex, now: datetime, raw: str = "") -> Option
     call = _list_folder(t)
     if call:
         return FastResult([call])
-    m = re.fullmatch(r"(?P<verb>trash|delete|remove|empty|clear out|wipe|get rid of|move)(?: out)? (?:everything|all(?: of)?(?: the| my)? (?:files|stuff)|the files|all|the whole(?: \w+)? folder|it all)"
-                     r"(?: (?:in|from|on|inside))? (?:my |the )?(?P<folder>downloads|documents|desktop|home|[a-z]+ folder)(?: folder)?(?: (?:to|into) .+)?", t)
-    m = m or re.fullmatch(r"(?P<verb>empty|clear|wipe|clean)(?: out)? (?:my |the )?(?:entire |whole )?(?P<folder>downloads|documents|desktop)(?: folder)?", t)
-    m = m or re.fullmatch(r"(?P<verb>trash|delete|remove|move|get rid of) (?:all (?:of )?)?(?:my |the )?(?:entire |whole )?(?P<folder>downloads|documents|desktop)(?: folder)?(?: (?:to|into) .+)?", t)
-    if not m:
-        n = re.fullmatch(r"(?P<verb>trash|delete|remove|move|get rid of|wipe) (?:all (?:of )?my (?:files|stuff|documents)|everything(?: i have| on my (?:mac|computer))?|all my things)(?: (?:to|into) .+)?", t)
-        if n:
-            verb = "move" if n.group("verb") == "move" else "trash"
-            return FastResult([], note=f"I won't {verb} all your files at once. Say which files and where, for example "
-                                       f"\u201c{verb} the PDFs in Downloads\u201d.")
-    if m:
-        verb = "move" if m.group("verb") == "move" else "trash"
-        folder = m.group("folder").title()
-        return FastResult([], note=f"I won't {verb} everything in {folder} at once. Say which files, for example "
-                                   f"\u201c{verb} the PDFs in {folder}\u201d.")
+    refusal = _whole_folder_refusal(t)
+    if refusal:
+        return refusal
 
     # "what's the weather like in boston": a web search is the honest local answer.
     m = re.fullmatch(r"(?:what(?:'s| is)|how(?:'s| is)|check) the (?:weather|forecast)(?: like)?(?: (?:in|for|at) (?P<place>[a-z .'-]{2,40}?))?"
@@ -366,6 +405,13 @@ def match_single(t: str, apps: AppIndex, now: datetime, raw: str = "") -> Option
     if m:
         q = "weather" + (f" in {m.group('place')}" if m.group("place") else "") + (f" {m.group('when')}" if m.group("when") else "")
         return FastResult([ToolCall("web_search", {"query": q})])
+    # "is it going to rain tomorrow", "do i need an umbrella today", "how cold is it outside"
+    m = (re.fullmatch(r"(?:is it|will it|is it going to|it is going to|it's going to|gonna) (?:be )?(?P<w>rain|snow|storm|hail|sunny|cloudy|windy|hot|cold|warm|freezing)(?:ing|y)?"
+                      r"(?: (?:out|outside))?(?: (?P<when>today|tonight|tomorrow|this (?:morning|afternoon|evening|week(?:end)?)|later))?", t)
+         or re.fullmatch(r"(?:do i need|should i (?:bring|take|wear)) (?:an? )?(?P<w>umbrella|jacket|coat|sunscreen)(?: (?P<when>today|tonight|tomorrow|this (?:morning|afternoon|evening)))?", t)
+         or re.fullmatch(r"how (?P<w>hot|cold|warm|windy) is it(?: (?:out|outside|out there))?(?: (?P<when>today|tonight|right now))?", t))
+    if m:
+        return FastResult([ToolCall("web_search", {"query": "weather " + (m.group("when") or "today")})])
     # "what time was the dentist reminder for", "when is my rent reminder"
     if re.fullmatch(r"(?:what time|when|what day) (?:is|was|'s|are) (?:my |the )?[a-z0-9 '-]{2,40}? reminders?(?: (?:for|set for|due))?", t):
         return FastResult([ToolCall("list_reminders", {})])
@@ -388,7 +434,8 @@ def match_single(t: str, apps: AppIndex, now: datetime, raw: str = "") -> Option
         if call:
             return FastResult([call])
 
-    m = (re.fullmatch(r"(?:open|launch|start|run|switch to|go to|bring up|pull up|fire up|show me|show|navigate to|take me to)\s+(.+)", t)
+    m = (re.fullmatch(r"(?:open|launch|start|run|switch to|go to|bring up|pull up|fire up|show me|show|navigate to|take me to"
+                      r"|get into|hop into|jump into|hop over to|jump over to|jump to)\s+(.+)", t)
          or re.fullmatch(r"(?:get|bring|pull) (.+?) (?:up|open)", t))
     if m:
         call = match_open(m.group(1), apps)
@@ -402,7 +449,18 @@ def match_single(t: str, apps: AppIndex, now: datetime, raw: str = "") -> Option
                 if app:
                     return FastResult([ToolCall("open_app", {"name": app})])
 
-    m = re.fullmatch(r"(?:quit|close|exit|kill|shut down|shutdown)\s+(.+?)(?: app)?", t)
+    # "i need to get into figma", "let me check slack": only when the rest is an installed app
+    m = re.fullmatch(r"(?:i need to|i want to|i wanna|i gotta|i have to|let me|lemme) (?:open|get into|hop into|jump into|check|look at|go to) (.+)", t)
+    if m:
+        app = apps.resolve(_strip_article(m.group(1)), cutoff=0.9)
+        if app:
+            return FastResult([ToolCall("open_app", {"name": app})])
+
+    m = (re.fullmatch(r"(?:exit|get|close) out of (.+?)(?: app)?", t)
+         or re.fullmatch(r"(?:quit|close|exit|kill|shut down|shutdown)\s+(.+?)(?: app)?", t)
+         or re.fullmatch(r"(?:shut|close) (.+?)(?: app)? (?:down|out)", t)
+         # "i'm done with teams, shut it down"
+         or re.fullmatch(r"(?:i'm|im|i am|we're|were|we are) (?:done|finished) with (.+?)(?: app)?,? (?:you can )?(?:shut it down|close it|quit it|kill it)(?: now)?", t))
     if m:
         target = _strip_article(m.group(1))
         app = apps.resolve(target)
@@ -416,6 +474,10 @@ def match_single(t: str, apps: AppIndex, now: datetime, raw: str = "") -> Option
             args["kind"] = "pdf"
         return FastResult([ToolCall("search_files", args)])
 
+    # "where did i put my resume", "where did i save the tax pdf"
+    m = re.fullmatch(r"where (?:did|do) i (?:put|save|leave|keep|download)(?: my| the)? (.+?)(?: file)?", t)
+    if m and len(m.group(1)) <= 40:
+        return FastResult([ToolCall("search_files", {"query": m.group(1).strip()})])
     m = re.fullmatch(r"(?:find|locate|where(?:'s| is| are)|search for|look for)(?: (?:my|the|all|all my|all the))?\s+(.+?)\s+" + FILE_NOUNS, t)
     if m and len(m.group(1)) <= 40:
         noun = m.group(2).rstrip("s") if m.group(2) != "slides" else "slides"
@@ -439,6 +501,17 @@ def match_single(t: str, apps: AppIndex, now: datetime, raw: str = "") -> Option
     m = re.fullmatch(r"(?:what(?:'s| is)|find|look up|get(?: me)?|give me|show me)\s+(.+?)(?:'s|s'|s)? (?:e-?mail|email address|phone|phone number|number|mobile|contact(?: info| details)?|address)(?: address)?", t)
     if m:
         return FastResult([ToolCall("lookup_contact", {"name": m.group(1).strip()})])
+    # "who is the president of france", "what's the stock price of apple", "look up the population of canada":
+    # general knowledge is a web search. Not about the user ("my", "i") and not about a person by name
+    # ("who is sarah" is a contact or memory question).
+    m = (re.fullmatch(r"(?:(?:who|what|when|where|which)(?:'s| is| are| was| were)|how (?:much|many|old|tall|far|long|big|high|deep|fast)"
+                      r"(?: is| are| was| were| does| did| do)?) (?P<q>.+)", t)
+         or re.fullmatch(r"look up (?P<q>(?:the|a|an) .+)", t))
+    if (m and re.search(r"\b(?:the|a|an|of|in)\b", m.group("q"))
+            and not re.search(r"\b(?:my|me|i|i'm|i've|you|your|this|that|it|we|our|us)\b", t)
+            and not re.search(r"\b(?:e-?mail|phone|number|address|contact|reminders?|calendar|meeting|volume|time|date|day"
+                              r"|say|said|says|send|sent|wrote|write|reply|replied|mention|mentioned|ask|asked|invoice|message)\b", m.group("q"))):
+        return FastResult([ToolCall("web_search", {"query": m.group("q") if t.startswith("look up") else t})])
     # A bare app name ("safari", "zoom") opens it. Exact names only: no fuzzy guesses.
     if 0 < len(t.split()) <= 2:
         app = apps.resolve(t, cutoff=0.95)
