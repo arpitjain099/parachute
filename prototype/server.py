@@ -30,6 +30,7 @@ from . import osa
 from .agent_types import AgentRunResult
 from .config import HANDY_MARKER, LOG_DIR
 from .live import LiveState
+from .text import CANCEL_PHRASES
 
 MODEL_ID = "voice-agent"
 
@@ -134,15 +135,37 @@ class AgentService:
             return None  # duplicate delivery of the same transcript
         self._recent = {k: t for k, t in self._recent.items() if now - t < 10}
         self._recent[key] = now
+        if self.busy:  # the newest command wins: stop the one running and drop any waiting
+            self.stop_current()
+            if key.strip(" .!?,") in CANCEL_PHRASES | {"stop it", "stop that", "cancel that"}:
+                return None  # "stop" only stops
         job = Job(utterance, wait)
         try:
             self.jobs.put_nowait(job)
         except queue.Full:
             self.notify("Still working on earlier commands. Try again in a moment.", problem=True)
             return None
-        if self.busy and not wait:
-            self.notify(f"Queued: {utterance[:60]}")
         return job
+
+    def stop_current(self) -> None:
+        """Stop the running command before its next action, close its confirmation, skip queued ones."""
+        self.agent.stop.set()
+        self.live.cancel_prompt()
+        kept = []
+        while True:
+            try:
+                old = self.jobs.get_nowait()
+            except queue.Empty:
+                break
+            if old.fn is not None:
+                kept.append(old)  # undo from the app still runs
+                continue
+            old.result = AgentRunResult(utterance=old.utterance, source="none", stopped=True,
+                                        message="Skipped for your newer command.")
+            if old.done is not None:
+                old.done.set()
+        for k in kept:
+            self.jobs.put_nowait(k)
 
     def notify(self, message: str, problem: bool = False) -> None:
         if not self.notify_enabled or self.live.app_present():
@@ -171,6 +194,7 @@ class AgentService:
                     job.value = e
                 job.done.set()
                 continue
+            self.agent.stop.clear()
             self.busy = True
             self.live.started(job.utterance, self.dest)
             try:

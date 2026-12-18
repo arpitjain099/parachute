@@ -45,7 +45,7 @@ EDITABLE = {
 }
 
 KIND_BY_TOOL = {
-    "move_files": "files", "trash_files": "files", "search_files": "files", "list_folder": "files", "finder_selection": "files",
+    "move_files": "files", "trash_files": "files", "search_files": "files", "list_folder": "files", "finder_selection": "files", "list_windows": "app",
     "open_file": "files", "undo_last": "files",
     "remember": "memory", "recall": "memory", "forget": "memory",
     "gmail_search": "mail", "gmail_compose": "mail",
@@ -187,6 +187,12 @@ class LiveState:
                 return False
             self._resolve_locked(body)
             return True
+
+    def cancel_prompt(self) -> None:
+        """Close an open confirmation as cancelled (a newer command replaced it)."""
+        with self._lock:
+            if self.prompt:
+                self._resolve_locked({"id": self.prompt.get("id"), "answer": "cancel"})
 
     def _resolve_locked(self, body: Dict[str, Any]) -> None:
         self._answer = dict(body)

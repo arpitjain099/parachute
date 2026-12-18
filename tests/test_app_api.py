@@ -275,3 +275,28 @@ def test_long_results_stay_up_longer():
     assert hold_for("Done.") == 4.0
     assert 10 < hold_for(" ".join(["word"] * 36)) <= 15
     assert hold_for(" ".join(["word"] * 400)) == 15
+
+
+def test_newest_command_wins_and_stop_stops():
+    gate = threading.Event()
+
+    class SlowBackend(ScriptedBackend):
+        def chat(self, *a, **k):
+            gate.wait(5)
+            return super().chat(*a, **k)
+
+    asker = FirstOptionAsker()
+    llm = SlowBackend([LlmReply(calls=[ToolCall("trash_files", {"paths": ["~/Downloads/Zoom.pkg"]})])] * 3)
+    agent = Agent(CFG, ToolRunner(FakeHands(asker), AutoApproveConfirmer(), asker, dry_run=True), llm)
+    service = AgentService(dict(CFG), agent, notify=False)
+    first = service.submit("please frobnicate the widget thing", wait=True)
+    for _ in range(100):
+        if service.busy:
+            break
+        time.sleep(0.02)
+    queued = service.submit("please frobnicate the other widget", wait=True)
+    assert service.submit("stop") is None  # "stop" only stops
+    gate.set()
+    assert first.done.wait(5) and queued.done.wait(5)
+    assert first.result.stopped and "trash_files" not in [c.tool for c in first.result.calls]
+    assert queued.result.stopped and queued.result.message.startswith("Skipped")

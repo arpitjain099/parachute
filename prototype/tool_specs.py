@@ -92,6 +92,14 @@ TOOL_SPECS: List[ToolSpec] = [
         },
     },
     {
+        "name": "list_windows",
+        "risk": "read",
+        "description": "Every open window on the Mac, on all desktops, grouped by app with window titles. "
+                       "Use it for questions like how many windows of an app are open or what is open right now; "
+                       "match the app the user named to the app names it returns, then reply with the answer.",
+        "schema": {"type": "object", "properties": {}},
+    },
+    {
         "name": "finder_selection",
         "risk": "read",
         "description": "The files the user has selected in Finder right now. Use it when they say 'this file' or 'these'.",
@@ -297,7 +305,7 @@ PSEUDO_SPECS: List[ToolSpec] = [
 # Tools whose results carry text an outsider controls (email, file names,
 # reminders). Once one has run, the agent loop treats the context as tainted and
 # refuses tools that change memory.
-UNTRUSTED_TOOLS = {"gmail_search", "list_reminders", "list_folder", "search_files", "finder_selection", "list_events"}
+UNTRUSTED_TOOLS = {"list_windows", "gmail_search", "list_reminders", "list_folder", "search_files", "finder_selection", "list_events"}
 TAINT_BLOCKED = {"remember", "forget"}
 
 PSEUDO_TOOLS = {s["name"] for s in PSEUDO_SPECS}

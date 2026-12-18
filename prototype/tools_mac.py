@@ -63,6 +63,23 @@ def calendar_run(args: List[str], timeout: float = 100) -> str:
     return r.stdout
 
 
+def summarize_windows(rows: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """Open windows per app, from the helper's rows. No app is named in code: the model
+    matches what the user said ("vs code") against these app names itself."""
+    if any(r.get("title") for r in rows):
+        # With titles readable, an untitled window that is not on screen is an app's hidden
+        # helper window (Chrome and Handy keep one), not something the user opened.
+        rows = [r for r in rows if r.get("title") or r.get("on_screen")]
+    apps: Dict[str, Dict[str, Any]] = {}
+    for r in rows:
+        a = apps.setdefault(r.get("app") or r.get("process") or "?", {"app": r.get("app") or r.get("process") or "?", "windows": 0, "titles": []})
+        a["windows"] += 1
+        if r.get("title") and len(a["titles"]) < 8:
+            a["titles"].append(r["title"][:80])
+    ordered = sorted(apps.values(), key=lambda a: -a["windows"])
+    return {"count": len(rows), "apps": ordered}
+
+
 def upcoming(events: List[Dict[str, Any]], now: Optional[datetime] = None) -> List[Dict[str, Any]]:
     """Timed events that have not started yet, soonest first."""
     now = now or datetime.now()
@@ -353,6 +370,11 @@ class MacHands(MemoryToolsMixin):
                 for p in hits[:15]
             ],
         }
+
+    def list_windows(self) -> Dict[str, Any]:
+        """Every open app window on every desktop, grouped by app. Read only."""
+        out = calendar_run(["windows"], timeout=10)
+        return summarize_windows([json.loads(l) for l in out.splitlines() if l.strip()])
 
     def finder_selection(self) -> Dict[str, Any]:
         """What is selected in Finder right now, for "email this to john"."""

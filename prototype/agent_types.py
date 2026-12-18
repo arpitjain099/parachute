@@ -40,6 +40,7 @@ class AgentRunResult:
     results: List[ToolExecutionResult] = field(default_factory=list)
     message: str = ""
     asked_user: bool = False
+    stopped: bool = False  # replaced by a newer command before it finished
     parse_failures: int = 0
     llm_calls: int = 0
     error: Optional[str] = None

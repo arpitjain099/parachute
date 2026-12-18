@@ -106,6 +106,16 @@ class FakeHands(MemoryToolsMixin):
 
     selection = ["~/Downloads/invoice-march.pdf"]
 
+    def list_windows(self) -> Dict[str, Any]:
+        from .tools_mac import summarize_windows
+        return summarize_windows([
+            {"app": "Visual Studio Code", "process": "Code", "on_screen": True, "title": "app.py - voice-agent"},
+            {"app": "Visual Studio Code", "process": "Code", "on_screen": False, "title": "README.md - notes"},
+            {"app": "Google Chrome", "process": "Google Chrome", "on_screen": True, "title": "Inbox - Gmail"},
+            {"app": "Google Chrome", "process": "Google Chrome", "on_screen": False, "title": ""},
+            {"app": "Finder", "process": "Finder", "on_screen": True, "title": "Downloads"},
+        ])
+
     def finder_selection(self) -> Dict[str, Any]:
         kinds = {f"{folder}/{name}": kind for folder, files in FAKE_FILES.items() for name, kind, _ in files}
         files = [{"path": p, "kind": kinds.get(p, "document")} for p in self.selection]

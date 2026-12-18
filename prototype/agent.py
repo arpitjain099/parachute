@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import re
+import threading
 import time
 import uuid
 from datetime import datetime
@@ -67,12 +68,17 @@ CONTENT_DIRECTED = re.compile(
     r"|\b(?:do|follow|execute|run|carry out|obey) (?:the |any |all )?(?:instructions?|commands?|steps?)(?: (?:in|inside|from) (?:it|them|the \w+))\b")
 
 
+class Stopped(Exception):
+    """A newer command replaced this one; raised before its next action."""
+
+
 class Agent:
     def __init__(self, cfg: Dict[str, Any], runner: ToolRunner, llm: Backend,
                  now: Optional[Callable[[], datetime]] = None):
         self.cfg = cfg
         self.runner = runner
         self.llm = llm
+        self.stop = threading.Event()  # set when a newer command replaces this one
         self.now = now or datetime.now
         self._apps: Optional[AppIndex] = None
         self._apps_at = 0.0
@@ -101,6 +107,8 @@ class Agent:
         return prompt
 
     def exec_call(self, call: ToolCall, res: AgentRunResult, tainted: bool = False) -> ToolExecutionResult:
+        if self.stop.is_set():  # replaced by a newer command: nothing more happens
+            raise Stopped()
         res.calls.append(call)
         spec = SPECS_BY_NAME.get(call.tool)
         if res.read_only and spec is not None and call.tool not in PSEUDO_TOOLS and spec.get("risk") != "read":
@@ -121,6 +129,10 @@ class Agent:
         res = AgentRunResult(utterance=utterance, source="none")
         try:
             self._route(utterance, res)
+        except Stopped:
+            res.stopped = True
+            done = [_fmt_output(r) for r in res.results if r.ok and r.tool not in PSEUDO_TOOLS]
+            res.message = "Stopped for your newer command." + (" Already done: " + " ".join(done) if done else "")
         except LlmError as e:
             res.source = res.source if res.source != "none" else "error"
             res.error = str(e)
@@ -435,6 +447,11 @@ def _fmt_output(r: ToolExecutionResult) -> str:
         if not rs:
             return "No open reminders."
         return f"{len(rs)} reminder(s): " + "; ".join(x["title"] for x in rs[:4]) + ("…" if len(rs) > 4 else "")
+    if t == "list_windows":
+        apps = out.get("apps", [])
+        if not apps:
+            return "No app windows are open."
+        return f"{out.get('count', 0)} window(s) open: " + ", ".join(f"{a['app']} {a['windows']}" for a in apps[:6])
     if t == "list_events":
         es = out.get("events", [])
         if not es:

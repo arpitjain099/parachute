@@ -12,9 +12,15 @@
 //       one JSON object per line: title, start, end, all_day, calendar, location
 //   va-calendar add <title> <start ISO> <end ISO> <calendar name or ""> <all day 0|1>
 //       prints the calendar the event went into
+//   va-calendar windows
+//       one JSON object per line for each app window, on every desktop: app, process,
+//       on_screen, minimized-or-other-desktop windows have on_screen false. Read only;
+//       needs no permission (titles stay empty without Screen Recording access).
 //
 // Exit codes: 0 ok, 2 usage, 3 no permission, 4 bad date, 5 save failed.
+import AppKit
 import Contacts
+import CoreGraphics
 import CoreServices
 import EventKit
 import Foundation
@@ -137,6 +143,25 @@ case "add":
         fail("Couldn't save the event: \(error.localizedDescription)", 5)
     }
     print(event.calendar.title)
+case "windows":
+    let all = (CGWindowListCopyWindowInfo([.optionAll, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]) ?? []
+    for w in all {
+        // Normal document windows only: layer 0, visible size, owned by an app with a Dock icon.
+        guard (w[kCGWindowLayer as String] as? Int) == 0,
+              let pid = w[kCGWindowOwnerPID as String] as? Int32,
+              let b = w[kCGWindowBounds as String] as? [String: Any],
+              let wd = b["Width"] as? Double, let ht = b["Height"] as? Double, wd >= 120, ht >= 80,
+              (w[kCGWindowAlpha as String] as? Double ?? 1) > 0,
+              let app = NSRunningApplication(processIdentifier: pid), app.activationPolicy == .regular
+        else { continue }
+        let process = w[kCGWindowOwnerName as String] as? String ?? ""
+        print(json([
+            "app": app.bundleURL?.deletingPathExtension().lastPathComponent ?? process,
+            "process": process,
+            "on_screen": w[kCGWindowIsOnscreen as String] as? Bool ?? false,
+            "title": w[kCGWindowName as String] as? String ?? "",
+        ]))
+    }
 default:
-    fail("usage: va-calendar list|add ...", 2)
+    fail("usage: va-calendar list|add|windows ...", 2)
 }
