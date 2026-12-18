@@ -119,6 +119,20 @@ class Agent:
         notes: List[str] = []
         if call.tool == "gmail_compose" and not res.read_only and isinstance(call.args.get("to"), str):
             call, notes = self._check_recipients(call, res)
+        if call.tool == "open_url" and res.source == "llm" and not self._url_known(str(call.args.get("url", "")), res):
+            # the model guessed an address ("2048.puzzle7.com"): open the top search result for the name instead
+            if any(r.tool == "web_search" and r.ok and r.args.get("open_top") for r in res.results):
+                r = ToolExecutionResult(call.tool, call.args, "low", executed=False, dry_run=False, ok=False,
+                                        blocked_reason="the top result is already open; addresses are never guessed")
+                res.calls.append(call)
+                res.results.append(r)
+                return r
+            name = re.sub(r"^(?:https?://)?(?:www\.)?", "", str(call.args.get("url", ""))).split("/")[0]
+            labels = [w for w in re.split(r"[.\-]", name) if w and w not in ("com", "org", "net", "io", "co", "app", "ai", "dev")]
+            said = [w for w in labels if re.search(r"\b" + re.escape(w) + r"\b", res.utterance.lower())]
+            name = " ".join(said or labels) or name  # "2048.puzzle7.com" -> "2048", the part the user said
+            call = ToolCall("web_search", {k: v for k, v in {"query": name, "open_top": True,
+                                                              "browser": call.args.get("browser")}.items() if v})
         res.calls.append(call)
         spec = SPECS_BY_NAME.get(call.tool)
         if res.read_only and spec is not None and call.tool not in PSEUDO_TOOLS and spec.get("risk") != "read":
@@ -135,6 +149,17 @@ class Agent:
         return r
 
     # ------------------------------------------------------------ recipients
+
+    def _url_known(self, url: str, res: AgentRunResult) -> bool:
+        """An address the user said (spoken "dot com" too) or that a tool returned this run."""
+        host = re.sub(r"^(?:https?://)?(?:www\.)?", "", url.strip().lower()).split("/")[0].split("?")[0]
+        if "." not in host:
+            return False
+        said = re.sub(r"\s+dot\s+", ".", res.utterance.lower())
+        if host in said or host in said.replace(" ", ""):
+            return True
+        return any(r.ok and r.tool != "open_url" and host in json.dumps(r.output, default=str).lower()
+                   for r in res.results)
 
     def _known_addresses(self, res: AgentRunResult) -> set:
         """Addresses the user said, or that a lookup returned (Contacts, memory, Gmail sender headers)."""

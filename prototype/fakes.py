@@ -130,8 +130,8 @@ class FakeHands(MemoryToolsMixin):
     def open_url(self, url: str, browser: str = "") -> str:
         return f"Opened {normalize_url(url)}" + (f" in {browser}" if browser else "")
 
-    def web_search(self, query: str, browser: str = "") -> str:
-        return f"Searched the web for {query}"
+    def web_search(self, query: str, browser: str = "", open_top: bool = False) -> str:
+        return f"Opened the top web result for {query}" if open_top else f"Searched the web for {query}"
 
     def set_volume(self, level: Optional[int] = None, change: Optional[str] = None) -> str:
         return f"Volume {level}" if level is not None else f"Volume {change}"

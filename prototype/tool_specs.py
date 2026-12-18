@@ -51,7 +51,9 @@ TOOL_SPECS: List[ToolSpec] = [
         "description": "Search the web in the browser. Use for questions that need the internet.",
         "schema": {
             "type": "object",
-            "properties": {"query": {"type": "string"}},
+            "properties": {"query": {"type": "string"},
+                           "open_top": {"type": "boolean",
+                                        "description": "Go straight to the top result: to open a site, web app or web game by name"}},
             "required": ["query"],
         },
     },
