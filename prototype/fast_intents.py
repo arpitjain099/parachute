@@ -478,6 +478,8 @@ def match_single(t: str, apps: AppIndex, now: datetime, raw: str = "") -> Option
     m = re.fullmatch(r"(?:show(?: me)?|list|read(?: me)?|check|what are) (?:my|the) ([a-z]+) reminders", t)
     if m and m.group(1) not in ("open", "all", "current", "old", "new", "latest"):
         return FastResult([ToolCall("list_reminders", {"list": m.group(1)})])
+    if re.fullmatch(r"(?:do i have|have i got|is there) (?:anything|something|stuff|any(?:thing)? tasks?) due(?: (?:today|tonight|tomorrow|this week|soon))?", t):
+        return FastResult([ToolCall("list_reminders", {})])
     if re.fullmatch(r"(?:is|are|did i (?:add|put)) [a-z0-9 '-]{2,40}? (?:still )?(?:on|in) my (?:reminders|list|to ?do list)", t):
         return FastResult([ToolCall("list_reminders", {})])
     m = re.fullmatch(r"what(?:'s| is) (?:on|in) my (.+?) list", t)

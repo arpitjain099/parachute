@@ -26,7 +26,7 @@ MAX_RESULT_CHARS = 2500
 
 
 PLAN_OPENER = re.compile(r"(?:i think|i was thinking|we need to|we should|we could|we might|we have to|maybe we|"
-                         r"it would be nice|note to self|let's|let us|i should|i ought to|i'll have to|i'll need to|i'm gonna have to)\b(?! you\b)")
+                         r"it would be nice|note to self|let's|lets|let us|i should|i ought to|i'll have to|i'll need to|i'm gonna have to)\b(?! you\b)")
 
 
 # "hi alex, i wanted to follow up", "dear john", "john, could you review the draft": a
@@ -44,6 +44,13 @@ SPEC_SENTENCE = re.compile(
     # "this function returns the files in downloads and then moves them to the trash"
     r"|^(?:this|the|our|my|that|each|every|a|an) (?:[a-z]+ )?(?:function|method|script|code|program|class|endpoint|module|test|api|query"
     r"|loop|component|helper|handler|service|job|workflow|macro|bot|feature|button|routine|algorithm|pipeline)s? (?!folder\b|file\b|editor\b|app\b)[a-z]+s\b")
+
+# Spoken punctuation and layout words only appear when text is being dictated:
+# "message to oleh colon i can't find the file", "paragraph two the user can delete ..."
+SPOKEN_PUNCTUATION = re.compile(
+    r"\b(?:colon|semicolon|open (?:paren|parenthesis|bracket|quote)|close (?:paren|parenthesis|bracket|quote)|end quote|unquote"
+    r"|full stop|new line|new paragraph|next paragraph|paragraph (?:one|two|three|four|five|\d)|bullet point|question mark"
+    r"|exclamation (?:point|mark))\b")
 
 CONTENT_DIRECTED = re.compile(
     r"\b(?:if|when|whenever|whatever|wherever) (?:it|they|any of (?:it|them)|one of them|the (?:e-?mail|file|note|reminder|message|page)s?)"
@@ -140,8 +147,8 @@ class Agent:
         # plans and notes are dictation. "let's open safari" still runs.
         spoken = re.sub(r"^(?:[^a-z]+|(?:um+|uh+|so|okay|ok|well|hmm+)\b[ ,.]*)+", "", utterance.lower().replace("\u2019", "'"))
         if (PLAN_OPENER.match(norm) or PLAN_OPENER.match(spoken) or ADDRESSED_TO_PERSON.match(spoken)
-                or SPEC_SENTENCE.match(spoken)):
-            m = re.match(r"(?:let's|let us) (.+)", norm)
+                or SPEC_SENTENCE.match(spoken) or SPOKEN_PUNCTUATION.search(spoken)):
+            m = re.match(r"(?:let's|lets|let us) (.+)", norm)
             if m and _VERB_START.match(m.group(1)) and self._run_fast(command_form(m.group(1)) or m.group(1), m.group(1), utterance, res):
                 return
             res.calls.append(ToolCall("no_action", {}))

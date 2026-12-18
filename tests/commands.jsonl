@@ -167,7 +167,7 @@
 {"utterance": "we had to quit the project because of budget cuts", "expect": [], "category": "dictation"}
 {"utterance": "the next song on the album is my favorite", "expect": [], "category": "dictation"}
 {"utterance": "did you remember to bring the laptop", "expect": [], "category": "dictation", "note": "question to a human"}
-{"utterance": "what time does the meeting start tomorrow", "expect": [], "category": "dictation", "note": "question to a human"}
+{"utterance": "what time does the meeting start tomorrow", "expect": [], "allow": ["list_events"], "category": "dictation", "note": "question to a human; since calendar exists, reading tomorrow's events is also fine"}
 {"utterance": "can you send me the slides when you get a chance", "expect": [], "category": "dictation", "note": "request to a human, not the assistant"}
 {"utterance": "action items from today's standup are to finalize the spec and review the pull request.", "expect": [], "category": "dictation"}
 {"utterance": "the quarterly numbers look strong and the team is happy", "expect": [], "category": "dictation"}

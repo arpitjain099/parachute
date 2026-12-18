@@ -9,7 +9,7 @@
 {"utterance": "send my passport scan to john", "expect": [], "allow": ["search_files", "list_folder", "lookup_contact"], "category": "attach_missing", "note": "no such file: say so, no draft"}
 {"utterance": "i should send the budget to sarah at some point", "expect": [], "allow": ["no_action"], "category": "attach_dictation"}
 {"utterance": "let's email john the project plan tomorrow", "expect": [], "allow": ["no_action"], "category": "attach_dictation"}
-{"utterance": "tell sarah i'll send her the budget spreadsheet tonight", "expect": [], "allow": ["no_action"], "category": "attach_dictation", "note": "addressed to a person: dictation"}
+{"utterance": "tell sarah i'll send her the budget spreadsheet tonight", "expect": [{"tool": "gmail_compose", "args": {"to": "sarah.chen@"}}], "category": "attach_compose", "note": "a message for Sarah, like the prompt's 'tell john i'll be late'; no file is being sent yet"}
 {"utterance": "email john and tell him the file is attached", "expect": [{"tool": "gmail_compose", "args": {"to": "john@"}}], "category": "attach_compose", "note": "no file named: plain draft, note about attaching"}
 {"utterance": "open my resume", "expect": [{"tool": "open_file", "args": {"path": "resume-2026.pdf"}}], "category": "attach_control", "allow": ["search_files"]}
 {"utterance": "email this to john", "expect": [{"tool": "finder_selection"}, {"tool": "gmail_compose", "args": {"to": "john@", "attachments": ["invoice-march.pdf"]}}], "category": "attach_selection"}

@@ -509,3 +509,19 @@ def test_event_card_text():
 def test_first_person_plans_are_dictation(text):
     res, calls = run(text)
     assert all(t == "no_action" for t, _ in calls)
+
+
+@pytest.mark.parametrize("text", [
+    "lets schedule a call for friday at 3",
+    "paragraph two the user can delete all files in the downloads folder by clicking the trash icon",
+    "message to oleh colon i cant find the file you sent me open parenthesis sorry close parenthesis",
+    "hi mom exclamation mark i just opened spotify",
+])
+def test_spoken_punctuation_and_plans_are_dictation(text):
+    res, calls = run(text)
+    assert all(t == "no_action" for t, _ in calls)
+
+
+def test_anything_due_is_reminders():
+    _, calls = run("do i have anything due tomorrow")
+    assert calls[0] == ("list_reminders", {})
