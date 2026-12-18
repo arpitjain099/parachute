@@ -314,6 +314,9 @@ class ToolRunner:
         this request's context, so tools that change memory are refused."""
         started = time.perf_counter()
         risk = risk_of_call(call.tool, call.args or {})
+        ui = getattr(self.hands, "ui_bridge", None) is not None and call.tool in getattr(self.hands, "ui_tools", ())
+        if ui:  # app control: risk depends on what the element is
+            risk = self.hands.ui_risk(call.tool, call.args or {})
         res = ToolExecutionResult(tool=call.tool, args=dict(call.args), risk=risk, executed=False, dry_run=self.dry_run)
         if call.tool in PSEUDO_TOOLS:
             res.ok = True
@@ -335,7 +338,8 @@ class ToolRunner:
                         preview = self.hands.memory_preview(call.args["query"])
                     except Exception:
                         preview = None
-                approved = self.confirmer.confirm(call, describe(call, preview))
+                summary = self.hands.ui_describe(call.tool, call.args) if ui else describe(call, preview)
+                approved = self.confirmer.confirm(call, summary)
                 if approved is None:
                     res.ok = False
                     res.blocked_reason = "declined by user"
@@ -348,8 +352,11 @@ class ToolRunner:
                 res.args = dict(call.args)
                 if call.tool in ("move_files", "trash_files"):
                     self._bulk_guard(call.args.get("paths", []))
-            fn: Callable[..., Any] = getattr(self.hands, call.tool)
-            res.output = fn(**call.args)
+            if ui:
+                res.output = self.hands.ui(call.tool, dict(call.args))
+            else:
+                fn: Callable[..., Any] = getattr(self.hands, call.tool)
+                res.output = fn(**call.args)
             res.executed = True
         except ValidationError as e:
             res.ok = False

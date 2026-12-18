@@ -105,6 +105,8 @@ def cmd_say(args: argparse.Namespace, cfg: Dict[str, Any]) -> int:
     if not text:
         print('Usage: ./va say "open safari"')
         return 2
+    if args.model:
+        cfg = dict(cfg, llm=dict(cfg["llm"], model=args.model))
     agent = build(cfg, dry_run=True if args.dry_run else None, backend="fake" if args.no_llm else None)
     res = agent.handle(text)
     if args.json:
@@ -548,6 +550,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     s.add_argument("--dry-run", action="store_true")
     s.add_argument("--no-llm", action="store_true", help="fast intents and skills only")
     s.add_argument("--json", action="store_true")
+    s.add_argument("--model", help="use this model for this one command (settings unchanged)")
 
     s = sub.add_parser("eval", help="score the command test set in dry-run mode")
     s.add_argument("--backend", choices=["config", "fake"], default="config")

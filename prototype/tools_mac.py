@@ -21,10 +21,11 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 from urllib.parse import quote, quote_plus, urlparse
 
-from . import osa
+from . import osa, ui_control
 from .apps import AppIndex, scan_installed
 from .config import STATE_DIR
 from .memory import MemoryStore, MemoryToolsMixin
+from .tool_specs import register
 from .tools import Asker, ToolError, expand_path
 
 GMAIL_JS = Path(__file__).parent / "skills" / "gmail_rows.js"
@@ -231,6 +232,25 @@ class MacHands(MemoryToolsMixin):
         self.log = log or ActionLog()
         self._apps: Optional[AppIndex] = None
         self._apps_at = 0.0
+        # Any app, through its accessibility tree (mac-cua), when it is installed.
+        root = ui_control.find_mac_cua(cfg)
+        self.ui_bridge = ui_control.UiBridge(root) if root else None
+        self.ui_tools = ui_control.UI_TOOLS if root else set()
+        if root:
+            register(ui_control.UI_SPECS, untrusted=ui_control.UI_READ)
+
+    # ---------------------------------------------------------------- any app
+
+    def ui(self, tool: str, args: Dict[str, Any]) -> str:
+        assert self.ui_bridge is not None
+        out = self.ui_bridge.call(tool, args)
+        return f"<data>\n{out}\n</data>" if tool in ui_control.UI_READ else (out or "Done.")
+
+    def ui_risk(self, tool: str, args: Dict[str, Any]) -> str:
+        return ui_control.risk(tool, args, self.ui_bridge.last_state if self.ui_bridge else {})
+
+    def ui_describe(self, tool: str, args: Dict[str, Any]) -> str:
+        return ui_control.describe(tool, args, self.ui_bridge.last_state if self.ui_bridge else {})
 
     # ---------------------------------------------------------------- helpers
 

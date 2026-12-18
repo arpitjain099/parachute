@@ -19,11 +19,12 @@ from .llm import Backend, FakeBackend, LlmError
 from .skills import files as files_skill
 from .skills import gmail
 from .text import _VERB_START, INJECTION, command_form, normalize  # noqa: F401 - INJECTION re-exported
-from .tool_specs import PSEUDO_SPECS, PSEUDO_TOOLS, SPECS_BY_NAME, TOOL_SPECS, UNTRUSTED_TOOLS
+from .tool_specs import PSEUDO_SPECS, PSEUDO_TOOLS, REPEATABLE, SPECS_BY_NAME, TOOL_SPECS, UNTRUSTED_TOOLS
 from .tools import ToolRunner, ValidationError, validate
 
 PROMPTS = Path(__file__).parent / "prompts"
 MAX_RESULT_CHARS = 2500
+MAX_SCREEN_CHARS = 13000  # one window read through accessibility
 
 
 PLAN_OPENER = re.compile(r"(?:i think|i was thinking|we need to|we should|we could|we might|we have to|maybe we|"
@@ -316,7 +317,9 @@ class Agent:
         seen: set = set()
         tainted = False  # set once email, file or reminder text is in the context
         repairs = 0
-        max_steps = int(self.cfg.get("max_steps", 6))
+        acted_unseen = False  # acted in an app and has not looked at it since
+        rechecked = False
+        max_steps = int(self.cfg.get("max_steps", 12))
         for _step in range(max_steps):
             reply = self.llm.chat(messages, tools)
             res.llm_calls += 1
@@ -329,6 +332,12 @@ class Agent:
                     return
                 if bare in SPECS_BY_NAME and bare not in PSEUDO_TOOLS:
                     reply.calls = [ToolCall(bare, {})]  # a bare tool name, e.g. "list_reminders"
+                elif reply.text and not reply.parse_failure and acted_unseen and not rechecked:
+                    rechecked = True  # same rule as the reply tool: look at the app before answering
+                    messages.append({"role": "assistant", "content": reply.text})
+                    messages.append({"role": "user", "content": "Not yet: call get_app_state to check the app before "
+                                                                "answering, then answer from what it shows."})
+                    continue
                 elif reply.text and not reply.parse_failure:
                     res.calls.append(ToolCall("reply", {"text": reply.text}))
                     res.message = clean_reply(reply.text, res)
@@ -363,6 +372,12 @@ class Agent:
                     res.calls.append(call)
                     stop = True
                     break
+                if call.tool == "reply" and acted_unseen and not rechecked:
+                    # Never report what an app shows without looking: models invent results.
+                    rechecked = True
+                    self._append_result(messages, call_id, call, "Not yet: call get_app_state to check the app "
+                                        "before answering, then answer from what it shows.", feedback)
+                    break
                 if call.tool == "reply":
                     text = str(call.args.get("text") or call.args.get("message") or "").strip()
                     res.calls.append(ToolCall("reply", {"text": text}))
@@ -377,11 +392,15 @@ class Agent:
                     out = f"ERROR: {e}. Fix the arguments or pick another tool."
                     self._append_result(messages, call_id, call, out, feedback)
                     continue
-                if call.key() in seen:
+                if call.key() in seen and call.tool not in REPEATABLE:
                     stop = True  # the model is repeating itself
                     break
                 seen.add(call.key())
                 r = self.exec_call(call, res, tainted=tainted)
+                if call.tool == "get_app_state":
+                    acted_unseen = False
+                elif call.tool in ("click", "type_text", "press_key", "set_value", "scroll", "perform_secondary_action"):
+                    acted_unseen = True
                 if call.tool in UNTRUSTED_TOOLS or (isinstance(r.output, dict) and r.output.get("untrusted")):
                     tainted = True
                 if r.blocked_reason == "declined by user":
@@ -395,6 +414,10 @@ class Agent:
 
     def _append_result(self, messages: List[Dict[str, Any]], call_id: Optional[str], call: ToolCall,
                        text: str, feedback: List[str]) -> None:
+        if call.tool == "get_app_state":  # only the newest screen matters; older ones cost context
+            for m in messages:
+                if m.get("role") == "tool" and m.get("name") == "get_app_state":
+                    m["content"] = "(an older screen; call get_app_state again to see the app now)"
         if call_id:
             messages.append({"role": "tool", "tool_call_id": call_id, "name": call.tool, "content": text})
         else:
@@ -412,7 +435,7 @@ def result_text(r: ToolExecutionResult) -> str:
         if isinstance(out, dict) and out.get("untrusted"):
             return f"<data>\n{body}\n</data>"
         return body
-    return str(out)[:MAX_RESULT_CHARS]
+    return str(out)[:MAX_SCREEN_CHARS if r.tool == "get_app_state" else MAX_RESULT_CHARS]
 
 
 def _fmt_output(r: ToolExecutionResult) -> str:
@@ -421,6 +444,12 @@ def _fmt_output(r: ToolExecutionResult) -> str:
     out = r.output
     if not r.ok:
         return f"Couldn't {r.tool.replace('_', ' ')}: {out}"
+    if r.tool in ("get_app_state", "list_apps"):
+        return f"Read {r.args.get('app') or 'the open apps'}"
+    if r.tool in ("click", "type_text", "press_key", "set_value", "scroll", "perform_secondary_action"):
+        return {"click": "Clicked", "type_text": "Typed", "press_key": f"Pressed {r.args.get('key', '')}",
+                "set_value": "Set a value", "scroll": "Scrolled", "perform_secondary_action": str(r.args.get("action", "Done"))
+                }[r.tool] + f" in {r.args.get('app', 'the app')}"
     if isinstance(out, str):
         return out
     if not isinstance(out, dict):

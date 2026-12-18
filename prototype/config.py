@@ -35,7 +35,7 @@ DEFAULTS: Dict[str, Any] = {
     "server": {"host": "127.0.0.1", "port": 8765},
     "dry_run": False,
     "confirm_timeout_s": 90,
-    "max_steps": 6,
+    "max_steps": 12,
     "browser": "Google Chrome",
     # Where email drafts open: "gmail" (Gmail in Chrome) or "mail" (Apple Mail).
     "email_client": "gmail",
@@ -66,6 +66,10 @@ def load(path: Optional[Path] = None) -> Dict[str, Any]:
             cfg = _merge(cfg, json.loads(path.read_text()))
         except (OSError, ValueError) as e:
             raise SystemExit(f"Config file {path} is not valid JSON: {e}. Fix it or delete it to reset.")
+    # 6 was the default before apps could be driven step by step (read, act, check);
+    # a saved 6 is that old default, not a choice.
+    if cfg.get("max_steps") == 6:
+        cfg["max_steps"] = DEFAULTS["max_steps"]
     # Environment overrides, handy for one-off runs and tests.
     if os.environ.get("VA_DRY_RUN") in ("1", "true", "yes"):
         cfg["dry_run"] = True

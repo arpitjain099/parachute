@@ -52,6 +52,35 @@ FAKE_MAIL = [
 ]
 
 
+# A chat app's window as mac-cua reads it: the shape every app comes back in.
+FAKE_WINDOW = """App=com.example.chat (pid 900)
+Window: "Chat", App: Chat.
+
+0 standard window Chat
+	1 button New Message
+	2 text field (settable, string) Search
+	3 row (selectable) Sarah Chen
+	4 row (selectable) John Appleseed
+	5 text area (settable, string) Message
+	6 button Send
+	7 button Delete Conversation"""
+
+
+class FakeUi:
+    def __init__(self) -> None:
+        self.last_state: Dict[str, str] = {}
+
+    def call(self, tool: str, args: Dict[str, Any]) -> str:
+        if tool == "list_apps":
+            return "<data>\nChat \u2014 com.example.chat [running]\n  window_id=1, title='Chat'\n</data>"
+        if tool == "get_app_state":
+            self.last_state[str(args.get("app", "")).strip().lower()] = FAKE_WINDOW
+            return "<data>\n" + FAKE_WINDOW + "\n</data>"
+        from .ui_control import resolve
+        resolve(args, self.last_state)  # a name that matches nothing fails here, as on a real Mac
+        return "Done."
+
+
 class FakeHands(MemoryToolsMixin):
     def __init__(self, asker: Asker, memory: Optional[MemoryStore] = None):
         self.asker = asker
@@ -59,6 +88,23 @@ class FakeHands(MemoryToolsMixin):
         self.memory = memory or MemoryStore(ephemeral=True)
         self.apps = AppIndex(FAKE_APPS)
         self.calls: List[str] = []
+        from . import ui_control
+        from .tool_specs import register
+        self.ui_bridge = FakeUi()
+        self.ui_tools = ui_control.UI_TOOLS
+        register(ui_control.UI_SPECS, untrusted=ui_control.UI_READ)
+
+    def ui(self, tool: str, args: Dict[str, Any]) -> str:
+        self.calls.append(f"{tool} {args}")
+        return self.ui_bridge.call(tool, args)
+
+    def ui_risk(self, tool: str, args: Dict[str, Any]) -> str:
+        from . import ui_control
+        return ui_control.risk(tool, args, self.ui_bridge.last_state)
+
+    def ui_describe(self, tool: str, args: Dict[str, Any]) -> str:
+        from . import ui_control
+        return ui_control.describe(tool, args, self.ui_bridge.last_state)
 
     def app_names(self) -> List[str]:
         return self.apps.names

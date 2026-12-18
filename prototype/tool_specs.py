@@ -9,7 +9,7 @@ Risk levels (SPEC section 5, tool layer):
 """
 from __future__ import annotations
 
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Iterable
 
 ToolSpec = Dict[str, Any]
 
@@ -310,6 +310,19 @@ TAINT_BLOCKED = {"remember", "forget"}
 
 PSEUDO_TOOLS = {s["name"] for s in PSEUDO_SPECS}
 SPECS_BY_NAME: Dict[str, ToolSpec] = {s["name"]: s for s in TOOL_SPECS + PSEUDO_SPECS}
+
+
+# Tools where the same call twice is not a loop: the screen changes between reads, and in an app
+REPEATABLE = {"get_app_state", "list_apps", "click", "press_key", "scroll"}  # in an app, pressing "2" twice is normal
+
+
+def register(specs: List[ToolSpec], untrusted: Iterable[str] = ()) -> None:
+    """Add tools that a component offers at runtime (app control through accessibility)."""
+    for s in specs:
+        if s["name"] not in SPECS_BY_NAME:
+            TOOL_SPECS.append(s)
+            SPECS_BY_NAME[s["name"]] = s
+    UNTRUSTED_TOOLS.update(untrusted)
 
 
 def risk_of(name: str) -> str:
