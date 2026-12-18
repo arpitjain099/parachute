@@ -15,7 +15,9 @@ from typing import Any, Callable, Dict, List, Optional
 from .agent_types import AgentRunResult, ToolCall
 from .tools import Asker, Confirmer
 
-RESULT_HOLD_S = 4.0          # done / error / cancelled stay visible this long
+RESULT_HOLD_S = 4.0          # done / error / cancelled stay visible at least this long
+READ_WORDS_PER_S = 3.0       # longer results stay up long enough to read
+RESULT_HOLD_MAX_S = 15.0
 CLIENT_FRESH_S = 3.0         # an app window polled within this long counts as present
 MAX_ACTIVITY = 30
 MAX_ITEMS = 50
@@ -58,6 +60,11 @@ def _plural(n: int, word: str) -> str:
     return f"{n} {word}" + ("" if n == 1 else "s")
 
 
+def hold_for(message: str) -> float:
+    """Seconds a result stays on screen: 4 s, more for long ones, at most 15 s."""
+    return min(RESULT_HOLD_MAX_S, max(RESULT_HOLD_S, len((message or "").split()) / READ_WORDS_PER_S))
+
+
 class LiveState:
     def __init__(self):
         self._lock = threading.Lock()
@@ -82,7 +89,7 @@ class LiveState:
             now = time.time()
             if poll:
                 self._last_poll = now
-            if self.phase in ("done", "error", "cancelled") and now - self._phase_at > RESULT_HOLD_S:
+            if self.phase in ("done", "error", "cancelled") and now - self._phase_at > hold_for(self.message):
                 self.phase = "idle"
                 self.seq += 1
             if self.prompt and now > self.prompt["expires_at"]:

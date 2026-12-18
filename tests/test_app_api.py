@@ -121,7 +121,7 @@ def test_web_asker_choice_must_be_an_option():
 def test_result_phase_falls_back_to_idle(monkeypatch):
     import prototype.live as live_mod
 
-    monkeypatch.setattr(live_mod, "RESULT_HOLD_S", 0.05)
+    monkeypatch.setattr(live_mod, "hold_for", lambda message: 0.05)
     live = LiveState()
     live.started("open calculator")
     assert live.snapshot()["phase"] == "working"
@@ -268,3 +268,10 @@ def test_permission_status_never_prompts(server, monkeypatch):
     monkeypatch.setattr(doctor, "permission_status", lambda: {"Contacts": "allowed", "Calendar": "undecided"})
     status, body = call(port, "/api/onboarding/permission-status", {})
     assert status == 200 and body["status"]["Contacts"] == "allowed"
+
+
+def test_long_results_stay_up_longer():
+    from prototype.live import hold_for
+    assert hold_for("Done.") == 4.0
+    assert 10 < hold_for(" ".join(["word"] * 36)) <= 15
+    assert hold_for(" ".join(["word"] * 400)) == 15

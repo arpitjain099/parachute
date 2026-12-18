@@ -22,7 +22,8 @@ use tauri::{
 
 const PORT: u16 = 8765;
 const POPOVER: (f64, f64) = (380.0, 600.0);
-const PILL: (f64, f64) = (560.0, 96.0);
+// Tall enough for a six-line answer; the pill sits at the bottom and the window ignores clicks.
+const PILL: (f64, f64) = (640.0, 260.0);
 const CONFIRM: (f64, f64) = (460.0, 620.0);
 
 
@@ -322,8 +323,9 @@ fn main() {
             }
         })
         .setup(|app| {
+            // A normal app: a Dock icon while it runs (clicking it opens Settings), plus the menu bar icon.
             #[cfg(target_os = "macos")]
-            app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+            app.set_activation_policy(tauri::ActivationPolicy::Regular);
 
             let menu = Menu::with_items(
                 app,
@@ -391,11 +393,11 @@ fn main() {
         .expect("error while building Voice Agent");
 
     app.run(|app, event| match event {
-        // A menu bar app keeps running when its windows close.
+        // Closing its windows does not quit it; Quit (menu bar, Dock or Command-Q) does.
         RunEvent::ExitRequested { api, code, .. } if code.is_none() => api.prevent_exit(),
         RunEvent::Exit => stop_server(app),
-        // Opening the app again (Spotlight, Finder) shows Settings: on a crowded
-        // menu bar the notch can hide the icon, and this is the way back in.
+        // Clicking the Dock icon or opening the app again (Spotlight, Finder) shows Settings:
+        // on a crowded menu bar the notch can hide the icon, and this is the way back in.
         #[cfg(target_os = "macos")]
         RunEvent::Reopen { .. } => show_main(app, "settings"),
         _ => {}

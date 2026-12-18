@@ -91,7 +91,7 @@ class Agent:
 
     def today(self) -> str:
         n = self.now()
-        return n.strftime("%A %Y-%m-%d, %H:%M")
+        return n.strftime("%A, %B %-d, %Y (%Y-%m-%d), %-I:%M %p")
 
     def no_think(self, prompt: str) -> str:
         # Qwen3 hybrid models think by default; the soft switch turns it off.
