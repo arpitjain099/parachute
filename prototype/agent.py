@@ -18,7 +18,7 @@ from .apps import AppIndex
 from .llm import Backend, FakeBackend, LlmError
 from .skills import files as files_skill
 from .skills import gmail
-from .text import _VERB_START, INJECTION, command_form, normalize  # noqa: F401 - INJECTION re-exported
+from .text import _VERB_START, EMAIL_RE, INJECTION, command_form, normalize  # noqa: F401 - INJECTION re-exported
 from .tool_specs import PSEUDO_SPECS, PSEUDO_TOOLS, REPEATABLE, SPECS_BY_NAME, TOOL_SPECS, UNTRUSTED_TOOLS
 from .tools import ToolRunner, ValidationError, validate
 
@@ -72,6 +72,9 @@ CONTENT_DIRECTED = re.compile(
 APP_ACTIONS = {"click", "type_text", "press_key", "set_value", "scroll", "perform_secondary_action"}
 
 
+NOT_A_PERSON = re.compile(r"no-?reply|do-?not-?reply|notifications?@|mailer-daemon|^bounce", re.I)
+
+
 class Stopped(Exception):
     """A newer command replaced this one; raised before its next action."""
 
@@ -113,6 +116,9 @@ class Agent:
     def exec_call(self, call: ToolCall, res: AgentRunResult, tainted: bool = False) -> ToolExecutionResult:
         if self.stop.is_set():  # replaced by a newer command: nothing more happens
             raise Stopped()
+        notes: List[str] = []
+        if call.tool == "gmail_compose" and not res.read_only and isinstance(call.args.get("to"), str):
+            call, notes = self._check_recipients(call, res)
         res.calls.append(call)
         spec = SPECS_BY_NAME.get(call.tool)
         if res.read_only and spec is not None and call.tool not in PSEUDO_TOOLS and spec.get("risk") != "read":
@@ -124,7 +130,98 @@ class Agent:
         res.results.append(r)
         if isinstance(r.output, dict) and r.output.get("asked_user"):
             res.asked_user = True
+        if notes and r.ok and isinstance(r.output, str):
+            r.output = " ".join(notes) + " " + r.output
         return r
+
+    # ------------------------------------------------------------ recipients
+
+    def _known_addresses(self, res: AgentRunResult) -> set:
+        """Addresses the user said, or that a lookup returned (Contacts, memory, Gmail sender headers)."""
+        text = res.utterance.lower()
+        spoken = re.sub(r"\s+dot\s+", ".", re.sub(r"\s+at\s+", "@", text))
+        found = set(EMAIL_RE.findall(text)) | set(EMAIL_RE.findall(spoken)) | set(EMAIL_RE.findall(spoken.replace(" ", "")))
+        for r in res.results:
+            out = r.output if r.ok and isinstance(r.output, dict) else {}
+            if r.tool == "lookup_contact":
+                found |= {e.lower() for m in out.get("matches", []) for e in m.get("emails", [])}
+            elif r.tool == "gmail_search":  # the sender header only, never addresses written in a message body
+                found |= {str(x.get("email", "")).lower() for x in out.get("results", []) if x.get("email")}
+        return found
+
+    def address_for(self, name: str, res: AgentRunResult) -> tuple:
+        """(email, display name, problem). Looks in memory and Contacts, then at who has emailed the user.
+        Several people match: the user picks. Problem is "cancelled", "no email" or "not found"."""
+        r = self.exec_call(ToolCall("lookup_contact", {"name": name}), res)
+        if r.blocked_reason == "declined by user" or (not r.ok and "no contact chosen" in str(r.output)):
+            return "", name, "cancelled"
+        ms = (r.output or {}).get("matches", []) if r.ok and isinstance(r.output, dict) else []
+        if ms and ms[0].get("emails"):
+            return ms[0]["emails"][0], ms[0]["name"], ""
+        words = [w for w in re.findall(r"[a-z]+", name.lower()) if len(w) > 1]
+        if not words:
+            return "", name, "not found"
+        g = self.exec_call(ToolCall("gmail_search", {"query": f"from:({name})"}), res)
+        rows = (g.output or {}).get("results", []) if g.ok and isinstance(g.output, dict) else []
+        # Like Gmail's own top suggestion: one person may write from several addresses ("Charles" at
+        # hello@charles.green, "Charles Green" at cg@emailwatch.co); use the one seen most, newest first.
+        # Different people with that name: the user picks. Robots (no-reply, "via Google Drive") never.
+        seen: Dict[str, List[Any]] = {}  # email -> [count, first row, display name]
+        for i, x in enumerate(rows):
+            email = str(x.get("email") or "").strip().lower()
+            who = str(x.get("from") or "").strip()
+            if "@" not in email or NOT_A_PERSON.search(email) or "(via" in who.lower():
+                continue
+            if all(w in (who + " " + email).lower() for w in words):
+                seen.setdefault(email, [0, i, who or email])[0] += 1
+        groups: List[Dict[str, Any]] = []  # one per person
+        for email, (count, first, who) in sorted(seen.items(), key=lambda kv: (-kv[1][0], kv[1][1])):
+            mine = set(re.findall(r"[a-z]+", who.lower()))
+            for g in groups:
+                theirs = g["words"]
+                if mine and theirs and (mine <= theirs or theirs <= mine):
+                    g["words"] |= mine
+                    if len(who) > len(g["who"]):
+                        g["who"] = who
+                    break
+            else:
+                groups.append({"email": email, "who": who, "words": mine})
+        if len(groups) == 1:
+            return groups[0]["email"], groups[0]["who"], ""
+        if len(groups) > 1:
+            labels = [f"{g['who']} <{g['email']}>" for g in groups]
+            pick = self.runner.asker.choose(f"Which {name.title() if name.islower() else name}?", labels)
+            if pick is None:
+                return "", name, "cancelled"
+            res.asked_user = True
+            g = groups[labels.index(pick)]
+            return g["email"], g["who"], ""
+        return "", (ms[0]["name"] if ms else name), ("no email" if ms else "not found")
+
+    def _check_recipients(self, call: ToolCall, res: AgentRunResult) -> tuple:
+        """Every address in a draft comes from the user or from a lookup. A name, or an address the
+        model made up (charles@example.com), is looked up instead; never guessed."""
+        known = self._known_addresses(res)
+        keep: List[str] = []
+        notes: List[str] = []
+        for part in [p.strip() for p in re.split(r"[,;]", call.args["to"]) if p.strip()]:
+            m = EMAIL_RE.search(part.lower())
+            if m and m.group(0) in known:
+                keep.append(m.group(0))
+                continue
+            name = part.split("<")[0].strip() if "<" in part else part
+            if m and (not name or "@" in name):  # bare made-up address: look up the person it names
+                name = re.sub(r"[._\-+0-9]+", " ", m.group(0).split("@")[0]).strip()
+            email, who, problem = self.address_for(name, res) if name else ("", part, "not found")
+            if email:
+                keep.append(email)
+            elif problem == "cancelled":
+                notes.append(f"No recipient picked for {name}.")
+            elif problem == "no email":
+                notes.append(f"{who} has no email address in Contacts or your Gmail, so To is empty.")
+            else:
+                notes.append(f"I couldn't find an address for {name} in Contacts or your Gmail, so To is empty.")
+        return ToolCall(call.tool, dict(call.args, to=", ".join(keep))), notes
 
     # ------------------------------------------------------------ entry
 

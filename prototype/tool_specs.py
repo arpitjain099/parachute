@@ -180,7 +180,9 @@ TOOL_SPECS: List[ToolSpec] = [
         "schema": {
             "type": "object",
             "properties": {
-                "to": {"type": "string"},
+                "to": {"type": "string",
+                       "description": "An address the user said, or the person's name as said (\"Charles\"). "
+                                      "Names are looked up in Contacts and Gmail. Never make up an address."},
                 "subject": {"type": "string"},
                 "body": {"type": "string"},
                 "attachments": {"type": "array", "items": {"type": "string"},

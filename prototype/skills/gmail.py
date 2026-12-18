@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple
 
 from ..agent_types import AgentRunResult, ToolCall
+from ..text import EMAIL_RE
 from . import files as files_skill
 from .files import find_file
 
@@ -341,20 +342,18 @@ def run(agent: "Agent", utterance: str, norm: str, res: AgentRunResult, cmd: Opt
 
     # compose or reply
     email, display = "", person
-    if person and "@" in person:
-        email = person.replace(" at ", "@").replace(" ", "")
+    spoken = re.sub(r"\s+at\s+", "@", person or "").replace(" ", "").lower()
+    if person and ("@" in person or EMAIL_RE.fullmatch(spoken)):  # "charles at okafor dot io"
+        email = spoken
     elif person:
-        r = agent.exec_call(ToolCall("lookup_contact", {"name": person}), res)
-        if r.blocked_reason == "declined by user" or (not r.ok and "no contact chosen" in str(r.output)):
+        email, display, problem = agent.address_for(person, res)  # Contacts, then who has emailed you
+        if problem == "cancelled":
             res.message = "Cancelled."
             return True
-        matches = (r.output or {}).get("matches", []) if r.ok and isinstance(r.output, dict) else []
-        if matches and matches[0].get("emails"):
-            email, display = matches[0]["emails"][0], matches[0]["name"]
-        elif matches:
-            res.message = f"{matches[0]['name']} has no email address in Contacts."
-        elif r.ok:
-            res.message = f"No contact named {person}; opened a blank draft."
+        if problem == "no email":
+            res.message = f"{display} has no email address in Contacts or your Gmail."
+        elif problem:
+            res.message = f"I couldn't find {person} in Contacts or your Gmail; opened a blank draft."
 
     context = ""
     subject_hint = ""
