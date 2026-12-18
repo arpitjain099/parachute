@@ -1,6 +1,6 @@
 # Voice Agent
 
-Open-source, local-first voice commands for the Mac: dictation, quick commands ("open Slack", "volume 30") and short tasks ("email John about Friday's meeting"). Speech-to-text and the language model run on your Mac by default; bring your own OpenRouter key only if you want to.
+Open-source, local-first voice commands for the Mac: dictation, quick commands ("open Slack", "volume 30") and short tasks ("email John about Friday's meeting", "email my resume to Sarah", "what's on my calendar tomorrow"). Speech-to-text and the language model run on your Mac by default; bring your own OpenRouter key only if you want to.
 
 **Status:** Phase 0 prototype (see [SPEC.md](SPEC.md), section 11). Works with an unmodified [Handy](https://github.com/cjpais/Handy) install.
 
@@ -29,7 +29,7 @@ step Handy needed). How the app and server fit together: [docs/APP.md](docs/APP.
 
 | Path | What |
 | --- | --- |
-| `prototype/` | Phase 0 agent: router, tools, Gmail and file skills, memory, server, CLI (`./va`) |
+| `prototype/` | Phase 0 agent: router, tools, Gmail, file and calendar skills, memory, server, CLI (`./va`) |
 | `prototype/web/app/` | Pages for the Mac app's windows, served by the local server |
 | `app/` | Mac app shell (Tauri 2) and the script that freezes the server into it |
 | `prototype/applescript/` | Constant AppleScripts; user text only ever arrives as arguments |
