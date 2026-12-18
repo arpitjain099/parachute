@@ -53,8 +53,7 @@ def test_agent_reads_the_window_then_acts_and_send_asks_first():
         LlmReply(calls=[ToolCall("type_text", {"app": "Chat", "element_index": "5", "text": "I'm running late"})]),
         LlmReply(calls=[ToolCall("get_app_state", {"app": "Chat"})]),  # reading again is not a loop
         LlmReply(calls=[ToolCall("click", {"app": "Chat", "element_index": "6"})]),
-        LlmReply(calls=[ToolCall("reply", {"text": "Sent."})]),  # answering blind: sent back to look
-        LlmReply(calls=[ToolCall("get_app_state", {"app": "Chat"})]),
+        LlmReply(calls=[ToolCall("reply", {"text": "Sent."})]),  # answering blind: the agent looks first
         LlmReply(calls=[ToolCall("reply", {"text": "Sent."})]),
     ])
     tools = [c.tool for c in res.calls]

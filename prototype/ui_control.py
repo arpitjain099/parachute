@@ -47,7 +47,7 @@ UI_SPECS: List[Dict[str, Any]] = [
                                                  "click_count": {"type": "integer", "description": "2 for double-click"}},
                 "required": ["app"]}},
     {"name": "type_text", "risk": "low",
-     "description": "Type text into an app, into the element with that number or the focused field.",
+     "description": "Type text into an app. With no element it types where the cursor is (the focused element, which get_app_state names): in a document that is the text, in a spreadsheet the selected cell. Name an element only to type into that field. Press Return afterwards to confirm a spreadsheet cell.",
      "schema": {"type": "object", "properties": {"app": _APP, "window_id": _WIN, "text": {"type": "string"},
                                                  "element": _NAME, "element_index": _IDX},
                 "required": ["app", "text"]}},

@@ -319,6 +319,7 @@ class Agent:
         repairs = 0
         acted_unseen = False  # acted in an app and has not looked at it since
         rechecked = False
+        last_app = ""
         max_steps = int(self.cfg.get("max_steps", 12))
         for _step in range(max_steps):
             reply = self.llm.chat(messages, tools)
@@ -333,10 +334,10 @@ class Agent:
                 if bare in SPECS_BY_NAME and bare not in PSEUDO_TOOLS:
                     reply.calls = [ToolCall(bare, {})]  # a bare tool name, e.g. "list_reminders"
                 elif reply.text and not reply.parse_failure and acted_unseen and not rechecked:
-                    rechecked = True  # same rule as the reply tool: look at the app before answering
+                    rechecked = True  # same rule as the reply tool: look before answering
+                    acted_unseen = False
                     messages.append({"role": "assistant", "content": reply.text})
-                    messages.append({"role": "user", "content": "Not yet: call get_app_state to check the app before "
-                                                                "answering, then answer from what it shows."})
+                    messages.append({"role": "user", "content": self._look_again(last_app, res, tainted)})
                     continue
                 elif reply.text and not reply.parse_failure:
                     res.calls.append(ToolCall("reply", {"text": reply.text}))
@@ -373,10 +374,10 @@ class Agent:
                     stop = True
                     break
                 if call.tool == "reply" and acted_unseen and not rechecked:
-                    # Never report what an app shows without looking: models invent results.
-                    rechecked = True
-                    self._append_result(messages, call_id, call, "Not yet: call get_app_state to check the app "
-                                        "before answering, then answer from what it shows.", feedback)
+                    # Never report what an app shows without looking: models invent results,
+                    # and some insist they already looked. So the agent looks, then asks again.
+                    rechecked, acted_unseen = True, False
+                    self._append_result(messages, call_id, call, self._look_again(last_app, res, tainted), feedback)
                     break
                 if call.tool == "reply":
                     text = str(call.args.get("text") or call.args.get("message") or "").strip()
@@ -400,7 +401,7 @@ class Agent:
                 if call.tool == "get_app_state":
                     acted_unseen = False
                 elif call.tool in ("click", "type_text", "press_key", "set_value", "scroll", "perform_secondary_action"):
-                    acted_unseen = True
+                    acted_unseen, last_app = True, str(call.args.get("app") or last_app)
                 if call.tool in UNTRUSTED_TOOLS or (isinstance(r.output, dict) and r.output.get("untrusted")):
                     tainted = True
                 if r.blocked_reason == "declined by user":
@@ -411,6 +412,10 @@ class Agent:
                 return
             if feedback:
                 messages.append({"role": "user", "content": "\n".join(feedback) + "\nNext tool call, or reply when done."})
+
+    def _look_again(self, app: str, res: AgentRunResult, tainted: bool) -> str:
+        r = self.exec_call(ToolCall("get_app_state", {"app": app}), res, tainted=tainted)
+        return f"Before you answer, this is {app} now:\n{result_text(r)}\nAnswer from what it shows, with reply."
 
     def _append_result(self, messages: List[Dict[str, Any]], call_id: Optional[str], call: ToolCall,
                        text: str, feedback: List[str]) -> None:
