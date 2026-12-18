@@ -191,3 +191,22 @@ def test_real_listener_splits_a_recording_at_the_pause(tmp_path):
     clips = [json.loads(line) for line in out.splitlines() if '"clip"' in line]
     assert len(clips) == 2
     assert all(c["speech"] > 0.5 and 0.8 < c["secs"] < 3 for c in clips)
+
+
+def test_server_exits_when_app_is_gone(tmp_path):
+    # A stand-in for the app: a process that ends. The watcher must take the server down with it.
+    import subprocess, sys, textwrap
+    from pathlib import Path
+    app = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(0.5)"])
+    threading.Thread(target=app.wait, daemon=True).start()  # reap it, as launchd would
+    code = textwrap.dedent(f"""
+        import time
+        from prototype.__main__ import exit_with_app
+        exit_with_app("{app.pid}", every=0.1)
+        time.sleep(10)
+        raise SystemExit(3)
+    """)
+    t0 = time.time()
+    r = subprocess.run([sys.executable, "-c", code], cwd=str(Path(__file__).resolve().parent.parent), timeout=20)
+    app.wait()
+    assert r.returncode == 0 and time.time() - t0 < 5

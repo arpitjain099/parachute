@@ -8,6 +8,7 @@ import plistlib
 import shutil
 import subprocess
 import sys
+import threading
 import time
 import urllib.request
 from pathlib import Path
@@ -78,6 +79,26 @@ def ollama_running(base_url: str) -> bool:
 
 # ------------------------------------------------------------------ commands
 
+def exit_with_app(pid: str, every: float = 2.0) -> None:
+    """The Mac app passes its pid. If the app goes away without stopping us (a crash, a
+    force quit, or a kill that the PyInstaller launcher could not pass on), exit too, so the
+    next launch does not quietly reuse a stale server."""
+    if not pid.isdigit():
+        return
+
+    def watch() -> None:
+        while True:
+            time.sleep(every)
+            try:
+                os.kill(int(pid), 0)
+            except ProcessLookupError:
+                os._exit(0)
+            except PermissionError:
+                pass  # exists, owned by someone else
+
+    threading.Thread(target=watch, name="app-watch", daemon=True).start()
+
+
 def cmd_serve(args: argparse.Namespace, cfg: Dict[str, Any]) -> int:
     from .runtime import build
     from .server import serve
@@ -94,6 +115,7 @@ def cmd_serve(args: argparse.Namespace, cfg: Dict[str, Any]) -> int:
 
     live = LiveState()
     agent = build(cfg, live=live)
+    exit_with_app(os.environ.get("VA_APP_PID", ""))
     serve(cfg, agent, notify=not args.quiet, live=live)
     return 0
 

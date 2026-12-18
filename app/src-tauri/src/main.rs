@@ -87,6 +87,7 @@ fn start_server() -> Option<Child> {
     let log = OpenOptions::new().create(true).append(true).open(log_path()).ok()?;
     let err = log.try_clone().ok()?;
     Command::new(bin)
+        .env("VA_APP_PID", std::process::id().to_string())
         .arg("serve")
         .arg("--port")
         .arg(PORT.to_string())
@@ -202,6 +203,9 @@ fn place(w: &WebviewWindow, size: (f64, f64), at: &str) {
             (ox + (mw - ww) / 2.0, oy + mh - wh - 110.0 * scale)
         } else if at == "top" {
             (ox + (mw - ww) / 2.0, oy + 30.0 * scale)
+        } else if at == "under-orb" {
+            // Answers sit right under the session bar, where the eyes already are.
+            (ox + (mw - ww) / 2.0, oy + (30.0 + ORB.1 + 2.0) * scale)
         } else {
             (ox + mw - ww - 20.0 * scale, oy + 40.0 * scale)
         };
@@ -220,6 +224,7 @@ fn any_main_window_visible(app: &AppHandle) -> bool {
 /// Shows and hides the pill and the confirmation card to match the server.
 fn watch(app: AppHandle) {
     let mut pill_on = false;
+    let mut pill_top = false;
     let mut confirm_on = false;
     let mut orb_on = false;
     loop {
@@ -242,14 +247,17 @@ fn watch(app: AppHandle) {
         }
         let has_prompt = !ui["prompt"].is_null();
         let phase = ui["phase"].as_str().unwrap_or("idle").to_string();
-        let want_pill = phase != "idle" && !has_prompt;
-        if want_pill != pill_on || has_prompt != confirm_on {
+        // In a session the bar already says "Working" and what it heard, so the pill only
+        // carries the answer, under the bar.
+        let want_pill = phase != "idle" && !has_prompt && !(orb_on && phase == "working");
+        let top = orb_on;
+        if want_pill != pill_on || has_prompt != confirm_on || (want_pill && top != pill_top) {
             let a = app.clone();
             let (wp, wc, was_confirm) = (want_pill, has_prompt, confirm_on);
             let _ = app.run_on_main_thread(move || {
                 if let Some(p) = a.get_webview_window("pill") {
                     if wp {
-                        place(&p, PILL, "bottom");
+                        place(&p, PILL, if top { "under-orb" } else { "bottom" });
                         let _ = p.show();
                     } else {
                         let _ = p.hide();
@@ -271,6 +279,7 @@ fn watch(app: AppHandle) {
                 }
             });
             pill_on = want_pill;
+            pill_top = top;
             confirm_on = has_prompt;
         }
     }
@@ -298,6 +307,16 @@ fn toggle_popover(app: &AppHandle, rect: Option<tauri::Rect>) {
 fn stop_server(app: &AppHandle) {
     if let Some(state) = app.try_state::<Server>() {
         if let Some(mut child) = state.0.lock().unwrap().take() {
+            // SIGTERM first: the PyInstaller launcher passes it on to the real server, which
+            // SIGKILL cannot do, and the server's own children (the listener, mac-cua) then
+            // see their stdin close and exit.
+            let _ = Command::new("kill").arg("-TERM").arg(child.id().to_string()).status();
+            for _ in 0..30 {
+                if matches!(child.try_wait(), Ok(Some(_))) {
+                    return;
+                }
+                thread::sleep(Duration::from_millis(100));
+            }
             let _ = child.kill();
             let _ = child.wait();
         }

@@ -85,3 +85,13 @@ Commands the fixed rules handle take under a millisecond and never call the mode
 - "forget everything you have ever saved about me" also reaches the confirm card rather than a refusal.
 - Attachments are found by name with Spotlight (falling back to Downloads, Desktop and Documents for files too new
   to be indexed). A singular phrase that matches several files asks which one; a plural attaches all, up to five.
+
+## App control: known gaps (2026-12-18)
+
+- **Excel cells.** Typing into a cell does not land. Tried on a blank Book1: background key events
+  (mac-cua's `CGEventPostToPid`), the same after bringing Excel to the front, the Name Box followed by
+  Return, a background click on A1 first, and System Events keystrokes. Every attempt left A1 empty, and
+  Excel's focused accessibility element stayed the window itself rather than the grid. Excel's grid is
+  not in its accessibility tree at all, so the model cannot see cells either. An earlier run lost only
+  the first letter ("udget"), so Excel's state matters. Word works; PowerPoint is untested. A fix probably
+  means Excel's own scripting interface, which is app-specific code, so it is parked.

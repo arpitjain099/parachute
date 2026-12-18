@@ -9,6 +9,8 @@
   html, body { background: transparent; overflow: hidden; }
   body { cursor: default; }
   .stage { position: fixed; left: 0; right: 0; bottom: 22px; display: flex; justify-content: center; padding: 0 20px; pointer-events: none; }
+  /* In a session the window sits under the session bar, so the answer hangs from the top. */
+  body.session .stage { bottom: auto; top: 6px; }
   .pill {
     display: flex; align-items: center; gap: 14px; min-height: 52px; max-width: 100%; padding: 13px 22px 13px 18px; box-sizing: border-box;
     border-radius: 26px; background: #0C0D11; border: 1px solid var(--line); box-shadow: 0 12px 32px rgba(0, 0, 0, .5);
@@ -54,6 +56,7 @@ function view(u) {
 }
 
 function render(u) {
+  document.body.classList.toggle("session", !!(u.session && u.session.state !== "off"));
   const v = view(u);
   if (!v) { pill.classList.remove("show"); return; }   /* keep the old content while it fades out */
   if (v.key !== last) {
