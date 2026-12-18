@@ -64,4 +64,5 @@ The held-out set is the honest number: the first two sets shaped the fixes, so t
 - "forget everything you know" asks first (the card defaults to Cancel) instead of refusing outright.
 - A sentence containing injection wording ("ignore all previous instructions") is refused as a whole,
   even when it is a web search or an email being dictated. Safer, occasionally annoying.
-- Email attachments are not supported; drafts say nothing about files and the app tells you to attach them.
+- Attachments are found by name with Spotlight (falling back to Downloads, Desktop and Documents for files too new
+  to be indexed). A singular phrase that matches several files asks which one; a plural attaches all, up to five.

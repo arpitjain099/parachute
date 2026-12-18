@@ -27,15 +27,17 @@ CONFIRM_TITLES = {
     "create_reminder": ("Create this reminder?", "Create reminder"),
     "forget": ("Forget this?", "Forget"),
     "undo_last": ("Undo the last change?", "Undo"),
+    "gmail_compose": ("Attach {n} to a draft?", "Open draft"),
 }
 CANCEL_BY_DEFAULT = {"move_files", "trash_files", "forget"}
 FIELD_LABELS = {"paths": "Files", "destination": "Move to", "name": "App", "title": "Reminder",
-                "due": "When", "list": "List"}
+                "due": "When", "list": "List", "attachments": "Files", "to": "To"}
 EDITABLE = {
     "quit_app": ["name"],
     "move_files": ["destination", "paths"],
     "trash_files": ["paths"],
     "create_reminder": ["title", "due", "list"],
+    "gmail_compose": ["to", "attachments"],
 }
 
 KIND_BY_TOOL = {
@@ -186,7 +188,7 @@ class LiveState:
 
 def confirm_prompt(call: ToolCall, summary: str) -> Dict[str, Any]:
     args = call.args
-    paths = args.get("paths") if isinstance(args.get("paths"), list) else []
+    paths = next((v for v in (args.get("paths"), args.get("attachments")) if isinstance(v, list)), [])
     title_t, label = CONFIRM_TITLES.get(call.tool, ("Go ahead?", "Confirm"))
     title = title_t.format(n=_plural(len(paths), "file"), name=args.get("name") or "this app")
     fields = []

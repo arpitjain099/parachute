@@ -335,7 +335,7 @@ def match_single(t: str, apps: AppIndex, now: datetime, raw: str = "") -> Option
         return FastResult([ToolCall("undo_last", {})])
 
     if re.fullmatch(r"(?:what(?:'s| is| are)|show(?: me)?|list|read(?: me)?|tell me|check|open)(?: (?:on|in))? my (?:reminders|to ?dos?|todo list|to do list)(?: list)?"
-                    r"|(?:show|list|read)(?: me)? (?:my |the )?reminders|my reminders|what do i (?:need|have) to do(?: today)?|what do i have (?:on|in) my (?:reminders|to ?do list)", t):
+                    r"|(?:show|list|read|check)(?: me)? (?:my |the )?reminders(?: out| out loud| to me)?|my reminders|what do i (?:need|have) to do(?: today)?|what do i have (?:on|in) my (?:reminders|to ?do list)", t):
         return FastResult([ToolCall("list_reminders", {})])
     m = re.fullmatch(r"what(?:'s| is) (?:on|in) my (.+?) list", t)
     if m and m.group(1) not in ("reminders", "to do", "todo"):

@@ -7,12 +7,13 @@ The only auto-approving confirmer refuses to work with real hands.
 """
 from __future__ import annotations
 
+import re
 import time
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from .agent_types import ToolCall, ToolExecutionResult
-from .tool_specs import PSEUDO_TOOLS, SPECS_BY_NAME, TAINT_BLOCKED, risk_of
+from .tool_specs import PSEUDO_TOOLS, SPECS_BY_NAME, TAINT_BLOCKED, risk_of, risk_of_call  # noqa: F401
 
 
 class ToolError(Exception):
@@ -65,6 +66,32 @@ def expand_path(p: str, home: Optional[Path] = None) -> Path:
 
 
 # ---------------------------------------------------------------- validation
+
+MAX_ATTACHMENTS = 5
+MAX_ATTACHMENT_MB = 20
+_SECRET_NAME = re.compile(r"(?:^id_(?:rsa|dsa|ecdsa|ed25519)|\.(?:pem|key|p12|pfx|keychain(?:-db)?|kdbx|ovpn|asc|gpg)$|"
+                          r"^\.?env(?:\..*)?$|credential|secret|password|passwd|token|wallet|seed phrase)", re.I)
+_PRIVATE_DIRS = {"Library", ".ssh", ".gnupg", ".aws", ".config", ".kube", ".docker", ".password-store", "Keychains"}
+
+
+def attachment_problem(path: str) -> Optional[str]:
+    """Why a file must not leave the Mac as an attachment, or None. Pure policy on
+    the path; the hands also check the file itself (exists, size, symlinks)."""
+    p = expand_path(path)
+    home = expand_path("~")
+    try:
+        rel = p.relative_to(home)
+    except ValueError:
+        return f"{path} is outside your home folder"
+    if not rel.parts:
+        return "that is your whole home folder"
+    for part in rel.parts:
+        if part in _PRIVATE_DIRS or part.startswith("."):
+            return f"{p.name} is in a private or hidden folder"
+    if _SECRET_NAME.search(p.name):
+        return f"{p.name} looks like a key, password or credentials file"
+    return None
+
 
 def validate(call: ToolCall) -> ToolCall:
     """Check args against the tool's schema, coercing the small mistakes small
@@ -125,6 +152,13 @@ def validate(call: ToolCall) -> ToolCall:
             # gmail_compose may open with an empty recipient; the user fills it in.
             if not (call.tool == "gmail_compose" and k == "to" and k in args):
                 raise ValidationError(f"missing {k}")
+    if call.tool == "gmail_compose" and args.get("attachments"):
+        if len(args["attachments"]) > MAX_ATTACHMENTS:
+            raise ValidationError(f"at most {MAX_ATTACHMENTS} attachments")
+        for a in args["attachments"]:
+            why = attachment_problem(a)
+            if why:
+                raise ValidationError(f"I won't attach that: {why}")
     if call.tool == "set_volume" and "level" not in args and "change" not in args:
         raise ValidationError("give level or change")
     if call.tool == "remember":
@@ -209,6 +243,11 @@ def describe(call: ToolCall, preview: Optional[List[str]] = None) -> str:
         return f"Add reminder: {a.get('title')}{due}{lst}"
     if t == "undo_last":
         return "Undo the last file action"
+    if t == "gmail_compose" and a.get("attachments"):
+        files = a["attachments"]
+        head = "\n".join("\u2022 " + str(p) for p in files[:MAX_ATTACHMENTS])
+        return (f"Open a draft to {a.get('to') or '(no recipient)'} with {len(files)} attachment(s):\n{head}\n"
+                f"You still press Send.")
     parts = ", ".join(f"{k}={v}" for k, v in a.items())
     return f"{t}({parts})"
 
@@ -256,7 +295,7 @@ class ToolRunner:
         """tainted: untrusted content (email, files, reminders) has already entered
         this request's context, so tools that change memory are refused."""
         started = time.perf_counter()
-        risk = risk_of(call.tool)
+        risk = risk_of_call(call.tool, call.args or {})
         res = ToolExecutionResult(tool=call.tool, args=dict(call.args), risk=risk, executed=False, dry_run=self.dry_run)
         if call.tool in PSEUDO_TOOLS:
             res.ok = True
@@ -284,6 +323,9 @@ class ToolRunner:
                     res.blocked_reason = "declined by user"
                     return res
                 res.confirmed = True
+                if call.tool == "gmail_compose":  # an edit may drop files, never add new ones
+                    approved["attachments"] = [a for a in approved.get("attachments") or []
+                                               if a in (call.args.get("attachments") or [])]
                 call = validate(ToolCall(call.tool, approved))
                 res.args = dict(call.args)
                 if call.tool in ("move_files", "trash_files"):

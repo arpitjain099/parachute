@@ -158,8 +158,15 @@ class FakeHands(MemoryToolsMixin):
         hits = [m for m in FAKE_MAIL if any(w in (m["from"] + m["email"] + m["subject"] + m["snippet"]).lower() for w in words)]
         return {"query": query, "results": hits or FAKE_MAIL[:2], "untrusted": True}
 
-    def gmail_compose(self, to: str, subject: str = "", body: str = "") -> str:
-        return f"Draft to {to} is open."
+    def gmail_compose(self, to: str, subject: str = "", body: str = "", attachments: Optional[List[str]] = None) -> str:
+        att = attachments or []
+        home = str(expand_path("~"))
+        known = {f"{folder}/{n}" for folder, items in FAKE_FILES.items() for n, _, _ in items}
+        for a in att:
+            if str(expand_path(a)).replace(home, "~", 1) not in known:
+                raise ToolError(f"{a} doesn't exist")
+        names = ", ".join(a.rsplit("/", 1)[-1] for a in att)
+        return f"Draft to {to} is open" + (f" with {names} attached." if att else ".")
 
     def create_reminder(self, title: str, due: str = "", list: str = "") -> str:  # noqa: A002
         return f"Added '{title}'"

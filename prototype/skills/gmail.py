@@ -9,9 +9,10 @@ from __future__ import annotations
 import json
 import re
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Dict, Optional, Tuple
+from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple
 
 from ..agent_types import AgentRunResult, ToolCall
+from .files import find_file
 
 if TYPE_CHECKING:
     from ..agent import Agent
@@ -59,15 +60,50 @@ SEARCH = [
 
 _FILE_MENTION = re.compile(r"\battach\w*|\b(?:pdf|resume|cv|file|document|spreadsheet|screenshot|photo|invoice|slides|deck)s?\b"
                            r"|\b(?:e-?mail|send|forward) (?:it|them|this|that|those) to\b")
-ATTACH_NOTE = "I can't attach files yet, so drag the file into the draft before you send it."
+ATTACH_NOTE = ("If you meant to attach a file, say which one, for example \u201cemail my resume to John\u201d "
+               "or \u201c... and attach the March invoice\u201d.")
 
 
 def attachment_note(norm: str) -> str:
     return ATTACH_NOTE if _FILE_MENTION.search(norm) else ""
 
 
+# Sending a file: "email my resume to john", "send sarah the march invoice",
+# "find the budget spreadsheet and email it to alex", "email john about the trip and attach the itinerary".
+_STRONG_NOUNS = ["resume", "cv", "pdf", "invoice", "receipt", "contract", "slides", "deck", "presentation", "spreadsheet",
+                 "document", "doc", "file", "photo", "picture", "image", "screenshot", "zip", "attachment", "itinerary",
+                 "boarding pass", "statement", "tax return", "form", "scan"]
+_STRONG_FILE = "(?:" + "|".join(_STRONG_NOUNS) + ")s?"
+_ANY_FILE = "(?:" + "|".join(_STRONG_NOUNS + ["report", "letter", "proposal", "notes", "plan", "budget", "taxes", "ticket"]) + ")s?"
+_SEND = r"(?:e-?mail|send|forward|share|mail)"
+_FILE_PHRASE = r"(?P<file>(?:my|the|this|that|our|a|an|both|all(?: the| my)?) [a-z0-9 .'-]*?\b{noun}\b(?: (?:from|for|of|about|called|named|in|on) [a-z0-9 .'-]+?)?)"
+_TAIL = r"(?: (?:and say|saying|and tell (?:him|her|them)|with a note(?: saying)?|about|that) (?P<topic>.+))?"
+ATTACH = [
+    re.compile(r"^" + _SEND + r" " + _FILE_PHRASE.format(noun=_ANY_FILE) + r" (?:over )?to (?P<person>[a-z0-9@._'-]+(?: [a-z]+)?)" + _TAIL + r"$"),
+    re.compile(r"^" + _SEND + r" (?P<person>[a-z0-9@._'-]+) " + _FILE_PHRASE.format(noun=_STRONG_FILE) + _TAIL + r"$"),
+    re.compile(r"^(?:find|get|grab|take|pull up|attach) (?P<file>(?:my|the|this|that|our|all(?: the| my)?) [a-z0-9 .'-]+?)"
+               + r" and (?:e-?mail|send|forward|attach) (?:it|them|that|those)(?: over)? to (?P<person>[a-z0-9@._'-]+(?: [a-z]+)?)" + _TAIL + r"$"),
+    re.compile(r"^(?:e-?mail|write to|send an? e-?mail to) (?P<person>[a-z0-9@._'-]+(?: [a-z]+)?)(?: (?:about|regarding) (?P<topic>.+?))?"
+               r" (?:and attach|attaching) (?P<file>(?:my|the|this|that|our|all(?: the| my)?) [a-z0-9 .'-]+?)(?: to it)?$"),
+    re.compile(r"^(?:e-?mail|write to|send an? e-?mail to) (?P<person>[a-z0-9@._'-]+(?: [a-z]+)?)(?: (?:about|regarding) (?P<topic>.+?))?"
+               r" with " + _FILE_PHRASE.format(noun=_ANY_FILE) + r" attached$"),
+]
+
+
+def parse_attach(norm: str) -> Optional[Tuple[str, str, str]]:
+    """(person, file phrase, topic) when the request sends a file, else None."""
+    for rx in ATTACH:
+        m = rx.match(norm)
+        if m:
+            person = _clean_person(m.group("person"))
+            if not person or person in SELF or person in ("it", "them", "him", "her"):
+                return None
+            return person, m.group("file").strip(), (m.groupdict().get("topic") or "").strip()
+    return None
+
+
 def triggers(norm: str) -> bool:
-    return bool(TRIGGER.search(norm))
+    return bool(TRIGGER.search(norm)) or parse_attach(norm) is not None
 
 
 def _clean_person(p: str) -> str:
@@ -150,12 +186,14 @@ def _first_json(text: str) -> Any:
     return vals[0] if vals else None
 
 
-def _draft(agent: "Agent", recipient: str, topic: str, context: str, res: AgentRunResult, say: bool = False) -> Dict[str, str]:
+def _draft(agent: "Agent", recipient: str, topic: str, context: str, res: AgentRunResult, say: bool = False,
+           files: Optional[List[str]] = None) -> Dict[str, str]:
     sender = agent.cfg.get("user_name") or ""
     first = (recipient.split()[0] if recipient and "@" not in recipient else "there").title()
     fallback = {
         "subject": (topic[:1].upper() + topic[1:60]) if topic else "Quick note",
-        "body": f"Hi {first},\n\n" + (_sentence(topic) if say else (f"I wanted to reach out about {topic}." if topic else ""))
+        "body": f"Hi {first},\n\n" + (_sentence(topic) if say else (f"I wanted to reach out about {topic}." if topic and not files else ""))
+                + ((("\n\n" if say else "") + "Attached: " + ", ".join(files) + ".") if files else "")
                 + "\n\nBest,\n" + (sender.split()[0] if sender else ""),
     }
     if not topic or agent.llm_is_fake:
@@ -163,7 +201,9 @@ def _draft(agent: "Agent", recipient: str, topic: str, context: str, res: AgentR
     prompt = (PROMPTS / "gmail_draft.txt").read_text().format(
         sender=sender or "the user", recipient=recipient or "the recipient",
         topic=(f"tell them: {topic}" if say else topic),
-        today=agent.today(), context=context)
+        today=agent.today(), context=context,
+        attachments=(("Attached to this draft: " + ", ".join(files) + ". Mention it briefly.") if files
+                     else "Never say a file is attached or enclosed: this draft has no attachments."))
     try:
         reply = agent.llm.chat([{"role": "user", "content": agent.no_think(prompt)}], json_mode=True)
         res.llm_calls += 1
@@ -178,7 +218,19 @@ def _draft(agent: "Agent", recipient: str, topic: str, context: str, res: AgentR
 
 def run(agent: "Agent", utterance: str, norm: str, res: AgentRunResult, cmd: Optional[str] = None) -> bool:
     """True when the skill handled the utterance (including deciding it is not a command)."""
-    parsed = parse(norm)
+    files: List[str] = []
+    att = parse_attach(norm) or (parse_attach(cmd) if cmd and cmd != norm else None)
+    if att is not None:
+        person, phrase, topic = att
+        res.source = "skill:gmail"
+        files, why = find_file(agent, phrase, res)
+        if not files:
+            res.message = why if why == "Cancelled." else why + " I didn't open a draft."
+            return True
+        quoted = topic and re.search(r"\b(?:saying|and say|and tell (?:him|her|them)|with a note)\b", norm)
+        parsed = ("compose", person, topic, "", "saying" if quoted else "")
+    else:
+        parsed = parse(norm)
     if parsed is None and cmd and cmd != norm:
         parsed = parse(cmd)
     if parsed is None:
@@ -243,14 +295,26 @@ def run(agent: "Agent", utterance: str, norm: str, res: AgentRunResult, cmd: Opt
         elif query:
             res.message = f"No email matching '{query}', so I opened a blank draft."
 
-    draft = _draft(agent, display, "" if forced_subject else (topic or subject_hint), context, res, say=say)
+    names = [f.rsplit("/", 1)[-1] for f in files]
+    if files and not topic:
+        topic = re.sub(r"^(?:the|this|that|all(?: the)?)\s+", "", att[1]) if att else ", ".join(names)
+        say = False
+    draft = _draft(agent, display, "" if forced_subject else (topic or subject_hint), context, res, say=say, files=names)
     subject = forced_subject[:1].upper() + forced_subject[1:] if forced_subject else draft["subject"]
     if subject_hint:
         subject = subject_hint if subject_hint.lower().startswith("re:") else "Re: " + subject_hint
-    r = agent.exec_call(ToolCall("gmail_compose", {"to": email, "subject": subject, "body": draft["body"]}), res)
+    args: Dict[str, Any] = {"to": email, "subject": subject, "body": draft["body"]}
+    if files:
+        args["attachments"] = files
+    r = agent.exec_call(ToolCall("gmail_compose", args), res)
+    if r.blocked_reason == "declined by user":
+        res.message = "Cancelled."
+        return True
     if r.ok:
         res.message = (res.message + " " if res.message else "") + str(r.output)
-        note = attachment_note(norm)
+        note = "" if files else attachment_note(norm)
         if note:
             res.message += " " + note
+    elif files:
+        res.message = (res.message + " " if res.message else "") + str(r.blocked_reason or r.output)
     return True

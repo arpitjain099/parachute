@@ -332,6 +332,11 @@ class SettingsAPI:
                     return 400, {"error": "confirm_timeout_s must be 15 to 300"}
                 cfg["confirm_timeout_s"] = v
                 changed = True
+            if "email_client" in body:
+                if body["email_client"] not in ("gmail", "mail"):
+                    return 400, {"error": "email_client must be gmail or mail"}
+                cfg["email_client"] = body["email_client"]
+                changed = True
             if not changed:
                 return 400, {"error": "nothing to change"}
             config_mod.save(cfg)
@@ -355,6 +360,7 @@ class SettingsAPI:
             "checks": checks, "dry_run": bool(cfg.get("dry_run")),
             "log_transcripts": bool(cfg.get("log_transcripts")),
             "confirm_timeout_s": int(cfg.get("confirm_timeout_s", 90)),
+            "email_client": cfg.get("email_client") or "gmail",
             "paused": self.service.live.paused,
         }
 

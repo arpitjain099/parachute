@@ -161,13 +161,15 @@ TOOL_SPECS: List[ToolSpec] = [
     {
         "name": "gmail_compose",
         "risk": "low",
-        "description": "Open a pre-filled Gmail draft. The user presses Send.",
+        "description": "Open a pre-filled Gmail draft, optionally with files attached. The user presses Send.",
         "schema": {
             "type": "object",
             "properties": {
                 "to": {"type": "string"},
                 "subject": {"type": "string"},
                 "body": {"type": "string"},
+                "attachments": {"type": "array", "items": {"type": "string"},
+                                "description": "Exact file paths from search_files or list_folder results; at most 5"},
             },
             "required": ["to"],
         },
@@ -271,3 +273,10 @@ def risk_of(name: str) -> str:
     spec = SPECS_BY_NAME.get(name)
     # Unknown tools (for example from a user-added MCP server) are high risk.
     return spec["risk"] if spec else "high"
+
+
+def risk_of_call(tool: str, args: Dict[str, Any]) -> str:
+    """A draft is low risk; a draft carrying files out of the Mac asks first."""
+    if tool == "gmail_compose" and args.get("attachments"):
+        return "high"
+    return risk_of(tool)

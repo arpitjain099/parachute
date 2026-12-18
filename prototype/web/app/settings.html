@@ -182,7 +182,7 @@ let brainErr = "";
 const SKILLS = [
   ["Apps and system", '\u201COpen Figma\u201D, \u201Cvolume to 30\u201D, \u201Cpause music\u201D'],
   ["Files", '\u201CFind my lease PDF\u201D, \u201Cmove old screenshots to Trash\u201D'],
-  ["Gmail drafts", '\u201CEmail Sarah that I am running late\u201D'],
+  ["Email drafts", '\u201CEmail Sarah that I am running late\u201D, \u201Csend John my resume\u201D'],
   ["Reminders", '\u201CRemind me to call Mom at 6\u201D'],
   ["Contacts", '\u201CWhat is Alex Kim\u2019s number\u201D'],
   ["Memory", '\u201CRemember my passport expires in March\u201D'],
@@ -193,13 +193,17 @@ function renderSkills() {
   return `<div class="pane wide">${head("Skills", "What I can do today. Anything marked Next is on its way.")}
     <div class="sk">${SKILLS.map(([n, say, soon]) => `<div class="skill${soon ? " soon" : ""}"><div style="flex:1;min-width:0"><div class="nm">${esc(n)}</div><div class="say">${esc(say)}</div></div>
       ${soon ? '<span class="chip amber">Next</span>' : '<span class="chip">On</span>'}</div>`).join("")}</div>
-    <div class="note">${icon("shield", 18)}<span>Turning single skills off is not available yet. Anything risky already asks you first, see Safety and privacy.</span></div></div>`;
+    <div class="note">${icon("shield", 18)}<span>Turning single skills off is not available yet. Anything risky already asks you first, see Safety and privacy.</span></div>
+    <div class="setrow"><div class="grow"><div class="tt">Email drafts open in</div><div class="ss">Files you ask me to send are attached to the draft. You always press Send.</div></div>
+      <div role="radiogroup" aria-label="Email drafts open in">${[["gmail", "Gmail in Chrome"], ["mail", "Apple Mail"]].map(([v, l]) =>
+        `<button class="btn${(st && st.email_client || "gmail") === v ? " btn-primary" : ""}" role="radio" aria-checked="${(st && st.email_client || "gmail") === v}" data-a="mailclient" data-v="${v}">${l}</button>`).join(" ")}</div></div>
+    <div class="err" id="mailerr" role="alert"></div></div>`;
 }
 
 /* ---------- Safety ---------- */
 function renderSafety() {
   const rules = [
-    ["Always asks first", "Moving or trashing files, quitting apps, creating reminders, forgetting memory"],
+    ["Always asks first", "Moving or trashing files, attaching files to an email, quitting apps, creating reminders, forgetting memory"],
     ["Never does", "Sends email (drafts only), pays, buys, posts, or empties a whole folder"],
     ["Undo", 'Say \u201Cundo\u201D to put moved or trashed files back'],
     ["Confirm window", "Cancels by itself if you do not answer in time"],
@@ -273,11 +277,13 @@ $("#main").addEventListener("click", async (e) => {
       await api("/api/config", { log_transcripts: on }); logOn = on; b.setAttribute("aria-checked", String(on)); $("#logerr").textContent = "";
       try { localStorage.setItem("va_log_transcripts", on ? "1" : "0"); } catch (x) { /* private mode */ }
     }
+    else if (a === "mailclient") { await api("/api/config", { email_client: b.dataset.v }); await loadState(); show(tab); }
     else if (a === "openhandy") { await api("/api/onboarding/open", { target: "handy" }); }
     else if (a === "recheck") { b.disabled = true; await loadState(); b.disabled = false; }
   } catch (err) {
     if (a === "use" || a === "rmyes") { brainErr = err.message; updateBrain(); await loadState(); }
     else if (a === "logtoggle") $("#logerr").textContent = err.message;
+    else if (a === "mailclient") { const m = $("#mailerr"); if (m) m.textContent = err.message; }
     else if (a === "openhandy") $("#hkerr").textContent = err.message;
     else if (a === "memtoggle" || a === "forget") { addErr = err.message; await loadMemory(); }
     else toast(err.message);

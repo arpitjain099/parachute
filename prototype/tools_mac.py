@@ -10,6 +10,7 @@ Rules kept here:
 from __future__ import annotations
 
 import json
+import mimetypes
 import os
 import re
 import shutil
@@ -27,6 +28,11 @@ from .memory import MemoryStore, MemoryToolsMixin
 from .tools import Asker, ToolError, expand_path
 
 GMAIL_JS = Path(__file__).parent / "skills" / "gmail_rows.js"
+GMAIL_ATTACH_JS = Path(__file__).parent / "skills" / "gmail_attach.js"
+GMAIL_READY_JS = ('(function(){if(location.hostname==="accounts.google.com")return "error:signed_out";'
+                  'return document.querySelector(\'input[type="file"][name="Filedata"]\')?"ready":"";})();')
+ATTACH_CHUNK = 900_000  # base64 characters per AppleScript call
+MAX_ATTACHMENTS_TOTAL_MB = 25
 
 KIND_EXT = {
     "pdf": {"pdf"},
@@ -445,12 +451,93 @@ class MacHands(MemoryToolsMixin):
             raise ToolError("Gmail isn't signed in in Chrome. Sign in, then try again.")
         return {"query": query, "results": data if isinstance(data, list) else [], "untrusted": True}
 
-    def gmail_compose(self, to: str, subject: str = "", body: str = "") -> str:
+    def gmail_compose(self, to: str, subject: str = "", body: str = "", attachments: Optional[List[str]] = None) -> str:
         body = body[:1800]
         url = ("https://mail.google.com/mail/?view=cm&fs=1&to=" + quote(to, safe="@,")
                + "&su=" + quote(subject, safe="") + "&body=" + quote(body, safe=""))
-        self._open_in_browser(url)
-        return f"Draft to {to or '(no recipient)'} is open. Review it and press Send."
+        who = to or "(no recipient)"
+        files = [self._attachment_file(a) for a in attachments or []]
+        total = sum(f.stat().st_size for f in files)
+        if total > MAX_ATTACHMENTS_TOTAL_MB * 1e6:
+            raise ToolError(f"those files add up to {total / 1e6:.0f} MB; Gmail takes {MAX_ATTACHMENTS_TOTAL_MB} MB per email")
+        names = ", ".join(f.name for f in files)
+        if self.cfg.get("email_client") == "mail":  # Apple Mail: native attachments, no browser
+            osa.run("mail_compose", [to, subject, body] + [str(f) for f in files], timeout=60)
+            return f"Mail draft to {who} is open" + (f" with {names} attached" if files else "") + ". Review it and press Send."
+        if not files:
+            self._open_in_browser(url)
+            return f"Draft to {who} is open. Review it and press Send."
+        if self.apps.resolve("Google Chrome") != "Google Chrome":
+            return self._attach_by_hand(url, files, who, "Attaching needs Google Chrome")
+        try:
+            status = self._chrome_attach(url, files)
+        except osa.OsaError as e:
+            if "JavaScript" in str(e):
+                return self._attach_by_hand(None, files, who, "Chrome blocks scripts from other apps (View > Developer > "
+                                                          "Allow JavaScript from Apple Events)")
+            raise ToolError(str(e))
+        if status == "error:signed_out":
+            raise ToolError("Gmail isn't signed in in Chrome. Sign in, then try again.")
+        if status.startswith("ok:"):
+            return f"Draft to {who} is open with {names} attached. Review it and press Send."
+        return self._attach_by_hand(None, files, who, "I couldn't confirm the attachment went in")
+
+    def _attachment_file(self, p: str) -> Path:
+        from .tools import MAX_ATTACHMENT_MB, attachment_problem
+
+        path = expand_path(p, self.home)
+        try:
+            resolved = path.resolve(strict=True)
+        except (OSError, RuntimeError):
+            raise ToolError(f"{p} doesn't exist")
+        why = attachment_problem(str(resolved).replace(str(self.home.resolve()), "~", 1))
+        if why:
+            raise ToolError(f"I won't attach that: {why}")
+        if not resolved.is_file():
+            raise ToolError(f"{resolved.name} is a folder; zip it first or name a file")
+        size = resolved.stat().st_size
+        if size > MAX_ATTACHMENT_MB * 1e6:
+            raise ToolError(f"{resolved.name} is {size / 1e6:.0f} MB; I attach files up to {MAX_ATTACHMENT_MB} MB")
+        return resolved
+
+    def _attach_by_hand(self, url: Optional[str], files: List[Path], who: str, why: str) -> str:
+        if url:
+            self._open_in_browser(url)
+        for f in files:
+            _run(["open", "-R", str(f)])
+        return (f"Draft to {who} is open. {why}, so I showed the file in Finder: drag it into the draft, "
+                f"then press Send.")
+
+    def _chrome_attach(self, url: str, files: List[Path]) -> str:
+        import base64
+        import shutil
+        import tempfile
+
+        b64ok = re.compile(r"[A-Za-z0-9+/=]*")
+        work = Path(tempfile.mkdtemp(prefix="va-attach-"))  # 0700, removed below
+        try:
+            (work / "ready.js").write_text(GMAIL_READY_JS)
+            (work / "attach.js").write_text(GMAIL_ATTACH_JS.read_text())
+            scripts = ['window.__vaParts=[];window.__vaFiles=[];window.__vaAttach=null;"1"']
+            for f in files:
+                data = base64.b64encode(f.read_bytes()).decode("ascii")
+                name = base64.b64encode(f.name.encode("utf-8")).decode("ascii")
+                mime = base64.b64encode((mimetypes.guess_type(f.name)[0] or "application/octet-stream").encode()).decode("ascii")
+                if not (b64ok.fullmatch(name) and b64ok.fullmatch(mime)):
+                    raise ToolError("could not prepare the attachment")
+                for i in range(0, len(data), ATTACH_CHUNK):
+                    chunk = data[i:i + ATTACH_CHUNK]
+                    if not b64ok.fullmatch(chunk):  # base64 only: nothing here can end the string
+                        raise ToolError("could not prepare the attachment")
+                    scripts.append(f'window.__vaParts.push("{chunk}");"1"')
+                scripts.append('window.__vaFiles.push({name:decodeURIComponent(escape(atob("' + name + '"))),'
+                               'mime:atob("' + mime + '"),data:window.__vaParts.join("")});window.__vaParts=[];"1"')
+            for i, js in enumerate(scripts, 1):
+                (work / f"{i:04d}.js").write_text(js)
+            size_mb = sum(f.stat().st_size for f in files) / 1e6
+            return osa.run("chrome_compose", [url, str(work), str(len(scripts)), "30"], timeout=90 + 6 * size_mb)
+        finally:
+            shutil.rmtree(work, ignore_errors=True)
 
     # ---------------------------------------------------------------- reminders
 

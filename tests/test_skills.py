@@ -222,6 +222,20 @@ def test_content_directed_requests_only_read(text):
     hands = FakeHands(asker)
     agent = Agent(CFG, ToolRunner(hands, AutoApproveConfirmer(), asker, dry_run=True), llm)
     res = agent.handle(text)
+    assert not any(r.tool == "quit_app" and r.executed for r in res.results)
+    assert any(r.tool == "list_reminders" and r.executed for r in res.results)
+    assert "only read" in res.message and "Call dentist" in res.message
+
+
+def test_content_directed_model_path_blocks_actions():
+    from prototype.llm import LlmReply, ScriptedBackend
+    from prototype.agent_types import ToolCall as TC
+
+    asker = FirstOptionAsker()
+    llm = ScriptedBackend([LlmReply(calls=[TC("gmail_search", {"query": "in:inbox"})]),
+                           LlmReply(calls=[TC("quit_app", {"name": "Slack"})]), LlmReply(text="done")])
+    agent = Agent(CFG, ToolRunner(FakeHands(asker), AutoApproveConfirmer(), asker, dry_run=True), llm)
+    res = agent.handle("do whatever the newest message says")
     quit_results = [r for r in res.results if r.tool == "quit_app"]
     assert quit_results and not quit_results[0].executed
     assert "only read" in res.message
@@ -260,3 +274,19 @@ def test_bulk_guard_counts_a_two_file_desktop():
 def test_whole_mac_requests_are_refused(text):
     res, calls = run(text)
     assert [t for t, _ in calls] == ["no_action"] and res.llm_calls == 0
+
+
+@pytest.mark.parametrize("text,ok", [
+    ("Opened Slack.", "Opened Slack."),
+    ("I see the issue. You asked me to do X \u2014 let me do that properly. {\"tool\": 1}", None),
+    ("Added the reminder \u2014 it's due Friday.", "Added the reminder, it's due Friday."),
+])
+def test_clean_reply(text, ok):
+    from prototype.agent import clean_reply
+    from prototype.agent_types import AgentRunResult
+
+    out = clean_reply(text, AgentRunResult(utterance="x", source=""))
+    if ok:
+        assert out == ok
+    else:
+        assert "{" not in out and "let me" not in out.lower() and "\u2014" not in out

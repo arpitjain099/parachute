@@ -44,6 +44,7 @@ Things to say:
 - "open the most recent screenshot in my downloads", "open the oldest file on my desktop"
 - "email whoever sent me the flight confirmation and ask about a refund" (finds that email, drafts a reply to its sender)
 - "check my email", "read my latest email from Sarah"
+- "email my resume to John", "send Sarah the March invoice", "find the budget spreadsheet and email it to Alex", "email John about the trip and attach the itinerary" (a card shows which files go to whom first; you still press Send)
 - "search my email for the flight confirmation and then go to united dot com" (parts run in order)
 - "what's the weather in Boston" (a web search; there is no weather service)
 - "remember that my email is ...", "remember that Sarah's email is ...", "what do you remember about Sarah", "forget Sarah's email" (see Memory below)
@@ -69,7 +70,7 @@ Small local models are slow and sometimes wrong, so they are the last step, not 
 
 ## What asks first
 
-Anything that quits an app, moves or trashes files, creates a reminder, or forgets something from memory shows a confirmation card with Cancel, Edit and Confirm. Edit lets you change the details; what you confirm is what runs. No answer in 90 seconds counts as Cancel. Files go to the Trash, never deleted, and "undo" puts the last move or trash back. Gmail is never sent for you: the draft opens and you press Send.
+Anything that quits an app, moves or trashes files, attaches files to an email, creates a reminder, or forgets something from memory shows a confirmation card with Cancel, Edit and Confirm. Edit lets you change the details; what you confirm is what runs. No answer in 90 seconds counts as Cancel. Files go to the Trash, never deleted, and "undo" puts the last move or trash back. Gmail is never sent for you: the draft opens and you press Send.
 
 Things a small local model should not try (booking, buying, posting, banking) get a short "needs bring-your-own-key mode" reply, sometimes with a web search opened as a starting point.
 
@@ -178,7 +179,7 @@ The gate is 85% on the command set with Qwen3 4B. Reports land in `tests/results
 
 ## Known limits of this prototype
 
-- Email attachments are not supported ("email my resume to John" drafts the email without the file).
+- Attachments go into Gmail in Chrome (Chrome's View > Developer > Allow JavaScript from Apple Events must be on, as for reading email) or into Apple Mail (`./va config --set email_client=mail`, or Settings > Skills). Up to 5 files, 20 MB each. Hidden files, `~/Library`, keys and credential files are never attached.
 - "Email me ..." is treated as something said to you, not a command; sending email to yourself is not supported yet.
 - A sentence that contains prompt-injection wording ("ignore all previous instructions") is refused as a whole, even inside a search or an email you dictate.
 - Plans and notes ("we need to trash the old design", "let's schedule a call", "note to self ...") are treated as dictation and do nothing.

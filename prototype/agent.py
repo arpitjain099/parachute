@@ -153,13 +153,21 @@ class Agent:
         # "read my reminders and quit slack if any of them say to": content never decides actions.
         if CONTENT_DIRECTED.search(norm):
             res.read_only = True
+            head = re.split(r",?\s+(?:and then|and|then|but)\s+|,?\s+(?:if|when|whenever)\s+", norm)[0]
+            form = command_form(head) or head
+            if head != norm and self._run_fast(form, head, utterance, res):
+                read = AgentRunResult(utterance=utterance, source="", results=[r for r in res.results if r.executed and r.ok])
+                res.message = ((summarize(read) + " ") if read.results else "") + "I only read it; I don't act on what it says."
+                return
         self._agent_loop(utterance, res)
-        if any(r.tool == "gmail_compose" and r.ok for r in res.results):
+        if any(r.tool == "gmail_compose" and r.ok and not r.args.get("attachments") for r in res.results):
             note = gmail.attachment_note(norm)
             if note and note not in res.message:
                 res.message = (res.message + " " if res.message else "") + note
         if res.read_only:
-            res.message = (res.message + " " if res.message else "") + "I only read it; I don't act on what it says."
+            read = AgentRunResult(utterance=utterance, source="", results=[r for r in res.results if r.executed and r.ok])
+            res.message = (summarize(read) if read.results else "") + " I only read it; I don't act on what it says."
+            res.message = res.message.strip()
 
     def _run_fast(self, cmd: str, norm: str, raw: str, res: AgentRunResult) -> bool:
         fast = fast_intents.match(cmd, self.apps(), self.now(), raw=raw)
@@ -284,7 +292,7 @@ class Agent:
                     reply.calls = [ToolCall(bare, {})]  # a bare tool name, e.g. "list_reminders"
                 elif reply.text and not reply.parse_failure:
                     res.calls.append(ToolCall("reply", {"text": reply.text}))
-                    res.message = reply.text
+                    res.message = clean_reply(reply.text, res)
                     return
                 if not reply.calls:
                     if repairs < 1:
@@ -320,7 +328,7 @@ class Agent:
                     text = str(call.args.get("text") or call.args.get("message") or "").strip()
                     res.calls.append(ToolCall("reply", {"text": text}))
                     if text:
-                        res.message = text
+                        res.message = clean_reply(text, res)
                     stop = True
                     break
                 try:
@@ -416,6 +424,26 @@ def _fmt_output(r: ToolExecutionResult) -> str:
     if t == "trash_files":
         return f"Moved {out.get('trashed')} item(s) to the Trash. Say 'undo' to put them back."
     return json.dumps(out)[:200]
+
+
+_META = re.compile(r"\b(?:i see the issue|let me|i need to first|tool call|json|as an ai|step \d|i will now|i'll now|"
+                   r"the user (?:wants|asked|said))\b|[{}<>]", re.I)
+
+
+def clean_reply(text: str, res: AgentRunResult) -> str:
+    """The model's closing sentence, as the user should see it: short, no
+    reasoning leaking out, no stray markup. Falls back to a plain summary."""
+    t = re.sub(r"\s+", " ", text).strip().strip('"')
+    t = t.replace(" \u2014 ", ", ").replace("\u2014", ", ").replace(" \u2013 ", ", ").replace("\u2013", "-")
+    if _META.search(t) or len(t) > 280:
+        done = [r for r in res.results if r.executed and r.ok and r.tool not in PSEUDO_TOOLS]
+        if done:
+            return summarize(AgentRunResult(utterance=res.utterance, source="", results=done))
+        first = re.split(r"(?<=[.!?])\s", t)[0]
+        return first if len(first) <= 200 and not _META.search(first) else "Done."
+    sentences = re.split(r"(?<=[.!?])\s", t)
+    out = " ".join(sentences[:2])
+    return out if len(out) <= 220 else out[:217].rsplit(" ", 1)[0] + "..."
 
 
 def summarize(res: AgentRunResult) -> str:

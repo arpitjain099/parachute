@@ -28,6 +28,7 @@ mkdir -p "$OUT" "$WORK"
   --add-data "$PWD/prototype/prompts:prototype/prompts" \
   --add-data "$PWD/prototype/web:prototype/web" \
   --add-data "$PWD/prototype/skills/gmail_rows.js:prototype/skills" \
+  --add-data "$PWD/prototype/skills/gmail_attach.js:prototype/skills" \
   --add-data "$PWD/models.json:." \
   app/server_entry.py
 

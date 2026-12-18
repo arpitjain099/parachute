@@ -7,7 +7,7 @@ entry that matches the kind asked for.
 from __future__ import annotations
 
 import re
-from typing import TYPE_CHECKING, Any, Dict, Optional, Tuple
+from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple
 
 from ..agent_types import AgentRunResult, ToolCall
 
@@ -196,3 +196,96 @@ def run(agent: "Agent", cmd: str, res: AgentRunResult) -> bool:
     noun = next((k for k, v in _WHAT.items() if v == (kind, prefix) and k), "file")
     res.message = f"No {noun} in {folder.replace('~/', '')}."
     return True
+
+
+# ---------------------------------------------------------------- one file from a phrase
+
+_NOUN_KIND = {
+    "pdf": "pdf", "doc": "document", "document": "document", "word doc": "document", "spreadsheet": "spreadsheet",
+    "sheet": "spreadsheet", "excel": "spreadsheet", "deck": "presentation", "slides": "presentation",
+    "slide deck": "presentation", "presentation": "presentation", "powerpoint": "presentation", "photo": "image",
+    "picture": "image", "image": "image", "screenshot": "image", "zip": "archive", "video": "video",
+}
+_FILLER = {"my", "the", "a", "an", "this", "that", "our", "latest", "file", "files", "from", "for", "of", "about",
+           "called", "named", "in", "on", "with", "version", "copy", "and"}
+
+
+def _terms(phrase: str) -> Tuple[str, List[str]]:
+    """('pdf', ['march', 'invoice']) from 'the march invoice pdf'."""
+    words = phrase.lower().replace("-", " ").split()
+    kind = ""
+    for n in (2, 1):
+        if len(words) >= n and " ".join(words[-n:]) in _NOUN_KIND:
+            kind = _NOUN_KIND[" ".join(words[-n:])]
+            if " ".join(words[-n:]) != "screenshot":
+                words = words[:-n]
+            break
+    terms = [w for w in words if w not in _FILLER and len(w) > 1]
+    return kind, terms
+
+
+def find_file(agent: "Agent", phrase: str, res: AgentRunResult) -> Tuple[List[str], str]:
+    """Paths for 'my resume', 'the march invoice', 'the latest screenshot', 'the
+    invoices' (plural: every match, up to 5), or ([], why). Asks the user to pick
+    when several files fit a singular phrase equally well."""
+    from ..tools import attachment_problem
+
+    phrase = re.sub(r"^(?:my|the|this|that|our|a|an)\s+", "", phrase.strip().lower())
+    order = re.match(r"(?:newest|latest|most recent|last|recent|oldest) ", phrase)
+    if order:  # "the latest screenshot (on my desktop)": newest by age, not by name
+        m = re.match(r"(?P<rest>.+?)(?: (?:in|on|from) (?:my |the )?(?P<folder>downloads|desktop|documents))?$", phrase)
+        spec = parse("open the " + m.group("rest") + " in my " + (m.group("folder") or "downloads"))
+        if spec is not None:
+            folders = [spec[0]] if m.group("folder") else ["~/Desktop", "~/Downloads", "~/Documents"]
+            best = None
+            for folder in folders:
+                r = agent.exec_call(ToolCall("list_folder", {"path": folder, "sort": spec[1]}), res)
+                items = (r.output or {}).get("items", []) if r.ok and isinstance(r.output, dict) else []
+                for it in items:
+                    name = str(it.get("path", "")).rsplit("/", 1)[-1].lower()
+                    if it.get("kind") == "folder" or (spec[2] and it.get("kind") != spec[2]) or (spec[3] and not name.startswith(spec[3])):
+                        continue
+                    newer = spec[1] == "newest"
+                    if best is None or (it.get("age_days", 0) < best.get("age_days", 0)) == newer:
+                        best = it
+                    break
+            if best:
+                return [best["path"]], ""
+            return [], f"I couldn't find {phrase}."
+
+    kind, terms = _terms(phrase)
+    if not terms and not kind:
+        return [], f"I couldn't tell which file '{phrase}' means."
+    key = max(terms, key=len) if terms else kind
+    args: Dict[str, Any] = {"query": key}
+    if kind:
+        args["kind"] = kind
+    r = agent.exec_call(ToolCall("search_files", args), res)
+    files = (r.output or {}).get("files", []) if r.ok and isinstance(r.output, dict) else []
+    files = [f for f in files if f.get("kind") not in ("folder", "app") and not attachment_problem(f["path"])]
+
+    def score(f: Dict[str, Any]) -> int:
+        name = re.sub(r"[ _-]", "", f["path"].rsplit("/", 1)[-1].lower())
+        return sum(1 for t in terms if t.rstrip("s") in name)
+
+    if terms:
+        top = max((score(f) for f in files), default=0)
+        files = [f for f in files if score(f) == top and top > 0]
+    if not files and terms:
+        # Spotlight can lag a minute behind a fresh download: look at the usual folders by name.
+        for folder in ("~/Downloads", "~/Desktop", "~/Documents"):
+            lr = agent.exec_call(ToolCall("list_folder", {"path": folder, "sort": "newest"}), res)
+            items = (lr.output or {}).get("items", []) if lr.ok and isinstance(lr.output, dict) else []
+            files += [it for it in items if it.get("kind") not in ("folder", "app") and score(it) == len(terms)
+                      and (not kind or it.get("kind") == kind) and not attachment_problem(it["path"])]
+    if not files:
+        return [], f"I couldn't find a file for '{phrase}'."
+    plural = bool(terms) and terms[-1].endswith("s") and not terms[-1].endswith(("ss", "us"))
+    if len(files) == 1 or plural:
+        return [f["path"] for f in files[:5]], ""
+    options = [f["path"] for f in files[:6]]
+    pick = agent.runner.asker.choose(f"Which file did you mean by \u201c{phrase}\u201d?", options)
+    res.asked_user = True
+    if not pick:
+        return [], "Cancelled."
+    return [pick], ""
