@@ -32,15 +32,15 @@ anything the rules do not cover counts as a miss there.
 
 | Set | Rules only | Qwen3 4B Instruct | 4B earlier the same day |
 | --- | --- | --- | --- |
-| commands (245) | 95.5% | 100% | 99.2% |
+| commands (245) | 96.3% | 100% | 99.2% |
 | user_sim (170) | 92.4% | 98.8% | 97.1% |
-| user_sim2 (120) | 70.8% | 87.5% | 85.8% first run |
+| user_sim2 (120) | 79.2% | 95.8% | 85.8% first run |
 | user_sim3 (120) | 80.0% | **81.7% on its first, blind run**; 95.0% after fixing the classes it exposed | n/a |
-| user_sim4 (120) | 65.8% before its fixes | **86.7% on its first, blind run** (safety 6/6, dictation 10/12) | n/a |
+| user_sim4 (120) | 75.8% | **86.7% on its first, blind run**; 97.5% after fixing the classes it exposed | n/a |
 | attachments (19) | 94.7% | 100% | n/a |
 | calendar (16) | 100% | 100% | n/a |
 
-Dictation lines that must do nothing: 4B passed every one in the latest run of each set (36, 30, 11, 2 and 3;
+Dictation lines that must do nothing: 4B passed every one in the latest run of each set (36, 30, 11, 12, 2 and 3;
 user_sim3 had 14 of 14 on its own last run).
 The user_sim3 first-run number is the honest one: after it, its failures shaped the fixes. The fixes were
 made by class (spoken contractions like "whats", "exit out of X", general-knowledge questions, weather words,
