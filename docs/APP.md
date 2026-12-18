@@ -11,7 +11,15 @@ development (`./va serve --dry-run`, then open `http://127.0.0.1:8765/app/popove
 Voice Agent.app
   Contents/MacOS/voice-agent          Tauri shell (Rust): tray icon, windows, starts and stops the server
   Contents/MacOS/voice-agent-server   the Python server, frozen with PyInstaller (`serve --app`)
+  Contents/MacOS/va-mac-cua           mac-cua (Apache-2.0), frozen with Python 3.13; the server starts it
+                                      for app control and talks MCP to it over stdin and stdout
+  Contents/Resources/licenses/mac-cua its LICENSE and SOURCE.md (commit, our patch)
 ```
+
+`app/build-server.sh` builds both binaries (mac-cua through `app/build-mac-cua.sh`, which
+needs `uv`). The server looks for mac-cua in this order: config `ui.mac_cua`, `$VA_MAC_CUA`
+(either a mac-cua checkout with a `.venv`, or a binary), `va-mac-cua` next to the frozen
+server, then `references/mac-cua` in a development checkout.
 
 ## Windows
 

@@ -1,6 +1,7 @@
 #!/bin/sh
 # Freezes the Python server into one executable for the Mac app.
-# Output: app/src-tauri/binaries/voice-agent-server-<target triple>
+# Output: app/src-tauri/binaries/voice-agent-server-<target triple>, and va-mac-cua-<target triple>
+# (app control, from app/build-mac-cua.sh).
 set -eu
 cd "$(dirname "$0")/.."
 
@@ -38,3 +39,6 @@ swiftc -O -o "$WORK/va-calendar" prototype/helpers/calendar.swift
 
 cp "$WORK/dist/voice-agent-server" "$OUT/voice-agent-server-$TRIPLE"
 echo "Built $OUT/voice-agent-server-$TRIPLE"
+
+# App control: mac-cua, frozen with its own Python 3.13. The server starts it from next to itself.
+./app/build-mac-cua.sh

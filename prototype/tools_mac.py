@@ -249,10 +249,10 @@ class MacHands(MemoryToolsMixin):
         self._apps: Optional[AppIndex] = None
         self._apps_at = 0.0
         # Any app, through its accessibility tree (mac-cua), when it is installed.
-        root = ui_control.find_mac_cua(cfg)
-        self.ui_bridge = ui_control.UiBridge(root) if root else None
-        self.ui_tools = ui_control.UI_TOOLS if root else set()
-        if root:
+        mac_cua = ui_control.find_mac_cua(cfg)
+        self.ui_bridge = ui_control.UiBridge(mac_cua) if mac_cua else None
+        self.ui_tools = ui_control.UI_TOOLS if mac_cua else set()
+        if mac_cua:
             register(ui_control.UI_SPECS, untrusted=ui_control.UI_READ)
 
     # ---------------------------------------------------------------- any app

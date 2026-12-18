@@ -17,6 +17,7 @@ Track every bundled, vendored, or downloaded third-party component.
 | dateparser | BSD-3-Clause | https://github.com/scrapinghub/dateparser | 1.5.1 | pip dependency (Phase 0) | Natural-language reminder times |
 | pytest | MIT | https://github.com/pytest-dev/pytest | 9.2.0 | dev dependency (Phase 0) | Tests only |
 | uv | MIT / Apache-2.0 | https://github.com/astral-sh/uv | system | setup tool (Phase 0) | Creates the Python 3.12 environment |
+| mac-cua | Apache-2.0 | https://github.com/hyprcat/mac-cua | 362393e312de500597146b13b6f5a428462f6ce2 | bundled binary (`va-mac-cua`, PyInstaller, Python 3.13) | Modified: `third_party/mac-cua/patches/0001-skip-screenshots.patch` (`MAC_CUA_SCREENSHOTS=0` skips screenshots); LICENSE and SOURCE.md in `third_party/mac-cua/`, shipped in `Contents/Resources/licenses/mac-cua/` |
 
 ## Update Rules
 

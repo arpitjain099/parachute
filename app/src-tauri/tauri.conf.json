@@ -31,8 +31,13 @@
       "icons/icon.png"
     ],
     "externalBin": [
-      "binaries/voice-agent-server"
+      "binaries/voice-agent-server",
+      "binaries/va-mac-cua"
     ],
+    "resources": {
+      "../../third_party/mac-cua/LICENSE": "licenses/mac-cua/LICENSE",
+      "../../third_party/mac-cua/SOURCE.md": "licenses/mac-cua/SOURCE.md"
+    },
     "macOS": {
       "minimumSystemVersion": "13.0"
     }
