@@ -14,6 +14,9 @@
   .tab[aria-current="page"] { background: #262A33; color: var(--text); }
   .side-card { margin-top: auto; padding: 12px; border-radius: 12px; background: var(--raised); border: 1px solid var(--line); font-size: 12px; line-height: 1.5; color: var(--muted); }
   .side-card .t { display: flex; align-items: center; gap: 8px; color: var(--text); font-weight: 600; font-size: 13px; margin-bottom: 4px; }
+  .star-link { margin-top: 8px; display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; padding: 10px 12px; border-radius: 12px; background: var(--raised); border: 1px solid var(--line); color: var(--text); font-size: 13px; font-weight: 600; cursor: pointer; transition: border-color .15s ease, background .15s ease; }
+  .star-link:hover { border-color: #7af0c8; background: rgba(122,240,200,0.08); }
+  .star-link svg { color: #ffd34d; flex: none; }
   .dot { width: 8px; height: 8px; border-radius: 4px; background: var(--mint); flex: none; }
   .dot.blue { background: var(--blue); }
   main { flex: 1; min-width: 0; overflow-y: auto; padding: 40px 36px 32px; }
@@ -95,7 +98,8 @@ function renderNav() {
     ? `<div class="t"><span class="dot blue"></span>Using a cloud model</div>${esc(b.model)} via ${esc(b.cloud)}. What you say goes to ${esc(b.cloud)}.`
     : `<div class="t"><span class="dot"></span>Running on this Mac</div>${esc(b.model)}. Nothing leaves this Mac.`;
   $("#nav").innerHTML = TABS.map(([id, label, ic]) => `<button class="tab" data-tab="${id}" ${id === tab ? 'aria-current="page"' : ""}>${icon(ic, 18)}${esc(label)}</button>`).join("")
-    + `<div class="side-card">${stErr ? `<span class="err">${esc(stErr)}</span>` : card}</div>`;
+    + `<div class="side-card">${stErr ? `<span class="err">${esc(stErr)}</span>` : card}</div>`
+    + `<button class="star-link" data-star type="button" aria-label="Star Parachute on GitHub"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2l2.9 6.26 6.1.53-4.63 4.01 1.39 5.96L12 15.6 6.24 18.76l1.39-5.96L3 8.79l6.1-.53L12 2z"/></svg>Star us on GitHub</button>`;
 }
 
 /* ---------- Memory ---------- */
@@ -251,7 +255,10 @@ function show(id) {
   if (id === "memory") loadMemory();
 }
 
-$("#nav").addEventListener("click", (e) => { const b = e.target.closest("[data-tab]"); if (b) { show(b.dataset.tab); } });
+$("#nav").addEventListener("click", (e) => {
+  if (e.target.closest("[data-star]")) { api("/api/repo/open").catch(() => {}); return; }
+  const b = e.target.closest("[data-tab]"); if (b) { show(b.dataset.tab); }
+});
 
 $("#main").addEventListener("submit", async (e) => {
   if (e.target.id !== "addform") return;

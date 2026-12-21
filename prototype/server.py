@@ -106,7 +106,8 @@ def completion(content: str, model: str = MODEL_ID) -> Dict[str, Any]:
 
 APP_DIR_WEB = Path(__file__).parent / "web" / "app"
 STATIC_TYPES = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8",
-                ".js": "text/javascript; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png"}
+                ".js": "text/javascript; charset=utf-8", ".svg": "image/svg+xml", ".png": "image/png",
+                ".gif": "image/gif"}
 SETTINGS_PANES = {
     "accessibility": "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility",
     "microphone": "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone",
@@ -531,6 +532,13 @@ class SettingsAPI:
             # Open the releases page so the user can download a newer build (the app is not self-updating yet).
             try:
                 subprocess.run(["open", check_update().get("url")], check=False, timeout=5)
+            except Exception:
+                pass
+            return 200, {"ok": True}
+        if path == "/api/repo/open":
+            # Open the project's GitHub page (fixed URL, no user input).
+            try:
+                subprocess.run(["open", f"https://github.com/{RELEASES_REPO}"], check=False, timeout=5)
             except Exception:
                 pass
             return 200, {"ok": True}
