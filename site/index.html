@@ -41,288 +41,471 @@
 <a id="top"></a>
 
 <!-- ===================== HERO ===================== -->
-<section class="hero wrap">
-  <span class="eyebrow">Local-first voice and screen agent for macOS</span>
-  <h1>Talk to your Mac. Nothing leaves it.</h1>
-  <p class="hero__sub">
-    Tap Right Option and talk. Speech and model both run on your Mac. No API key, no telemetry, and it
-    keeps working with the network off.
-  </p>
-  <div class="hero__cta">
-    <a class="btn btn--primary" href="https://github.com/arpitjain099/parachute" target="_blank" rel="noopener">
-      <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-3.16 19.49c.5.09.68-.22.68-.48l-.01-1.7c-2.78.6-3.37-1.34-3.37-1.34-.45-1.16-1.11-1.47-1.11-1.47-.91-.62.07-.6.07-.6 1 .07 1.53 1.03 1.53 1.03.9 1.53 2.36 1.09 2.94.83.09-.65.35-1.09.63-1.34-2.22-.25-4.56-1.11-4.56-4.94 0-1.09.39-1.98 1.03-2.68-.1-.26-.45-1.27.1-2.64 0 0 .84-.27 2.75 1.02a9.5 9.5 0 0 1 5 0c1.91-1.29 2.75-1.02 2.75-1.02.55 1.37.2 2.38.1 2.64.64.7 1.03 1.59 1.03 2.68 0 3.84-2.34 4.68-4.57 4.93.36.31.68.92.68 1.86l-.01 2.75c0 .27.18.58.69.48A10 10 0 0 0 12 2Z"/></svg>
-      View the source
-    </a>
-    <a class="btn" href="#demos">See it work</a>
-  </div>
-  <p class="hero__note">MIT licensed. macOS 14 or later on Apple silicon. Not yet code-signed, so you run it from source.</p>
 
-  <!-- Hero stage: the offline / on-device animation (demo 6) -->
-  <div class="hero__stage" id="offline-stage">
-    <div class="device">
-      <div class="device__chrome">
-        <span class="dots"><i></i><i></i><i></i></span>
-        <span class="device__title">on-device.app</span>
+<!-- HERO -->
+<section class="hw-hero">
+  <div class="hw-hero-inner">
+    <div class="hw-copy">
+      <span class="hw-eyebrow">
+        <span class="hw-dot"></span>
+        Local-first voice and screen agent for macOS
+      </span>
+      <h1 class="hw-title">Talk to your Mac. Nothing leaves it.</h1>
+      <p class="hw-subhead">Parachute hears what you say, works your screen, and keeps every word on-device.</p>
+      <div class="hw-actions">
+        <a class="hw-btn hw-btn-primary" href="https://github.com/arpitjain099/parachute">
+          <svg class="hw-gh" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+            <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/>
+          </svg>
+          Get it on GitHub
+        </a>
+        <a class="hw-btn hw-btn-secondary" href="#how">See how it works</a>
       </div>
-      <div class="device__body offline">
-        <div class="offline__left">
-          <div class="sky" aria-hidden="true">
-            <span class="offbadge"><span class="pdot"></span> Airplane mode, still working</span>
-            <span class="path"></span>
-            <span class="plane">
-              <svg viewBox="0 0 24 24" fill="currentColor"><path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L11 19v-5.5L21 16Z"/></svg>
-            </span>
+      <span class="hw-badge">
+        <span class="hw-badge-pulse"></span>
+        Airplane mode - on-device
+      </span>
+    </div>
+
+    <div class="hw-stage">
+      <div class="hw-window" role="img" aria-label="Parachute replying to an email inside Mail, fully on-device">
+        <div class="hw-titlebar">
+          <span class="hw-lights">
+            <span class="hw-light hw-light-r"></span>
+            <span class="hw-light hw-light-y"></span>
+            <span class="hw-light hw-light-g"></span>
+          </span>
+          <span class="hw-winlabel">Mail</span>
+        </div>
+        <div class="hw-mailbody">
+          <div class="hw-mail-meta">
+            <div class="hw-avatar">SL</div>
+            <div class="hw-mail-headlines">
+              <div class="hw-from">Sarah Lin <span class="hw-email">&lt;sarah@example.com&gt;</span></div>
+              <div class="hw-subject">Your next session</div>
+            </div>
           </div>
-          <p class="local-head">Speech, reasoning and control all run on the laptop. Nothing is sent anywhere.</p>
-          <div class="minibar" style="margin-top:14px;">
-            <span class="orb"></span>
-            <span class="status"><span class="s-done" style="opacity:1">100% on-device</span></span>
+          <div class="hw-mail-text">
+            <p>Hi, just confirming we are still on for this morning. Let me know if the timing still works for you.</p>
+          </div>
+          <div class="hw-reply">
+            <div class="hw-reply-label">Reply</div>
+            <div class="hw-reply-box">
+              <span class="hw-typed">Running late, be there by 10.</span><span class="hw-caret"></span>
+            </div>
+            <div class="hw-reply-foot">
+              <button class="hw-send">Send</button>
+            </div>
           </div>
         </div>
-        <div class="offline__right">
-          <div class="chip chip--speech">
-            <span class="chip__ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3"/></svg></span>
-            <span><span class="chip__t">Speech to text</span><br><span class="chip__s">Handy, on-device</span></span>
-            <span class="chip__ok"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>
+      </div>
+
+      <div class="hw-widget" aria-hidden="true">
+        <div class="hw-widget-head">
+          <span class="hw-chute">
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d="M2 10a10 10 0 0 1 20 0Z" fill="none" stroke="currentColor" stroke-width="1.4"/>
+              <path d="M2 10 12 21 22 10M8.5 10 12 21M15.5 10 12 21" fill="none" stroke="currentColor" stroke-width="1.1"/>
+            </svg>
+          </span>
+          <span class="hw-chute-name">Parachute</span>
+        </div>
+        <div class="hw-command">reply to Sarah</div>
+        <ul class="hw-checklist">
+          <li class="hw-step hw-step-1">
+            <span class="hw-check"><svg viewBox="0 0 16 16"><path d="M3 8.5 6.5 12 13 4"/></svg></span>
+            <span class="hw-step-label">Heard "reply to Sarah"</span>
+            <span class="hw-step-time">0.9s</span>
+          </li>
+          <li class="hw-step hw-step-2">
+            <span class="hw-check"><svg viewBox="0 0 16 16"><path d="M3 8.5 6.5 12 13 4"/></svg></span>
+            <span class="hw-step-label">Opened Mail</span>
+            <span class="hw-step-time">0.6s</span>
+          </li>
+          <li class="hw-step hw-step-3">
+            <span class="hw-check"><svg viewBox="0 0 16 16"><path d="M3 8.5 6.5 12 13 4"/></svg></span>
+            <span class="hw-step-label">Clicked Reply</span>
+            <span class="hw-step-time">0.4s</span>
+          </li>
+          <li class="hw-step hw-step-4">
+            <span class="hw-check"><svg viewBox="0 0 16 16"><path d="M3 8.5 6.5 12 13 4"/></svg></span>
+            <span class="hw-step-label">Typed the reply</span>
+            <span class="hw-step-time">1.3s</span>
+          </li>
+          <li class="hw-step hw-step-5">
+            <span class="hw-check"><svg viewBox="0 0 16 16"><path d="M3 8.5 6.5 12 13 4"/></svg></span>
+            <span class="hw-step-label">Press Send</span>
+            <span class="hw-step-time hw-countdown">in 3s</span>
+          </li>
+          <li class="hw-step hw-step-6">
+            <span class="hw-check"><svg viewBox="0 0 16 16"><path d="M3 8.5 6.5 12 13 4"/></svg></span>
+            <span class="hw-step-label">Sent</span>
+            <span class="hw-step-time">done</span>
+          </li>
+        </ul>
+      </div>
+
+      <div class="hw-cursor" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><path d="M4 2 4 20 9 15 12 22 15 20.5 12 14 19 14Z"/></svg>
+        <span class="hw-ripple"></span>
+      </div>
+
+      <div class="hw-caption" aria-hidden="true">
+        <span class="hw-mic">
+          <svg viewBox="0 0 24 24"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Z" fill="currentColor"/><path d="M6 11a6 6 0 0 0 12 0M12 17v4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+        </span>
+        <span class="hw-caption-text">Reply to Sarah. Running late, be there by 10.</span>
+        <span class="hw-eq">
+          <i></i><i></i><i></i><i></i><i></i>
+        </span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- LISTENING + STEPS -->
+<section class="sx-listen" data-reveal aria-label="Parachute is listening">
+  <div class="sx-listen-inner">
+    <div class="sx-listen-badge">
+      <span class="sx-listen-dot"></span>
+      <span>Parachute is listening</span>
+    </div>
+    <div class="sx-wave" aria-hidden="true">
+      <span class="sx-bar"></span>
+      <span class="sx-bar"></span>
+      <span class="sx-bar"></span>
+      <span class="sx-bar"></span>
+      <span class="sx-bar"></span>
+      <span class="sx-bar"></span>
+      <span class="sx-bar"></span>
+      <span class="sx-bar"></span>
+      <span class="sx-bar"></span>
+      <span class="sx-bar"></span>
+      <span class="sx-bar"></span>
+      <span class="sx-bar"></span>
+    </div>
+    <p class="sx-listen-hint">Tap Right Option and talk.</p>
+  </div>
+</section>
+
+<section id="how" class="sx-steps" data-reveal aria-label="From your voice to a click">
+  <h2 class="sx-steps-title">From your voice to a click</h2>
+  <ol class="sx-steps-track">
+    <li class="sx-step" data-reveal>
+      <div class="sx-step-icon sx-icon-mic" aria-hidden="true">
+        <span class="sx-mic-body"></span>
+        <span class="sx-mic-pulse"></span>
+      </div>
+      <h3 class="sx-step-name">Talk</h3>
+      <p class="sx-step-copy">Hold the key and say what you want in plain words.</p>
+    </li>
+    <li class="sx-step" data-reveal>
+      <div class="sx-step-icon sx-icon-hear" aria-hidden="true">
+        <span class="sx-hear-bar"></span>
+        <span class="sx-hear-bar"></span>
+        <span class="sx-hear-bar"></span>
+        <span class="sx-hear-bar"></span>
+        <span class="sx-hear-bar"></span>
+      </div>
+      <h3 class="sx-step-name">It hears</h3>
+      <p class="sx-step-copy">Speech turns to text on your Mac, nothing leaves the device.</p>
+    </li>
+    <li class="sx-step" data-reveal>
+      <div class="sx-step-icon sx-icon-click" aria-hidden="true">
+        <span class="sx-cursor"></span>
+        <span class="sx-ripple"></span>
+      </div>
+      <h3 class="sx-step-name">It acts</h3>
+      <p class="sx-step-copy">Parachute moves the cursor and clicks the right control.</p>
+    </li>
+    <li class="sx-step" data-reveal>
+      <div class="sx-step-icon sx-icon-shield" aria-hidden="true">
+        <span class="sx-shield-glyph"></span>
+        <span class="sx-shield-tick"></span>
+      </div>
+      <h3 class="sx-step-name">You stay in charge</h3>
+      <p class="sx-step-copy">Anything risky waits for your confirm before it runs.</p>
+    </li>
+  </ol>
+</section>
+
+<!-- USE CASES -->
+<section class="uc-wrap" id="demos">
+  <header class="uc-intro">
+    <h2 class="uc-title">Say it. Watch it happen.</h2>
+    <p class="uc-sub">Parachute listens, sees your screen, and gets it done. All of it runs on your Mac, nothing leaves the device.</p>
+  </header>
+
+  <div class="uc-grid">
+
+    <!-- 1. open Slack -->
+    <article class="uc-card uc-c1">
+      <span class="uc-tag">YOU SAY</span>
+      <p class="uc-cmd">"open Slack"</p>
+      <div class="uc-mock uc-m1">
+        <div class="uc-win">
+          <div class="uc-win-bar"><i></i><i></i><i></i></div>
+          <div class="uc-win-body">
+            <span class="uc-line uc-w70"></span>
+            <span class="uc-line uc-w90"></span>
+            <span class="uc-line uc-w50"></span>
           </div>
-          <div class="chip chip--brain">
-            <span class="chip__ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3a3 3 0 0 0-3 3 3 3 0 0 0-1 5.8A3 3 0 0 0 7 17a3 3 0 0 0 5 1 3 3 0 0 0 5-1 3 3 0 0 0 2-5.2A3 3 0 0 0 18 6a3 3 0 0 0-3-3 3 3 0 0 0-3 1.5A3 3 0 0 0 9 3Z"/></svg></span>
-            <span><span class="chip__t">The model</span><br><span class="chip__s">Ollama, Qwen3 4B</span></span>
-            <span class="chip__ok"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>
+        </div>
+        <div class="uc-dock">
+          <span class="uc-dock-icon"></span>
+        </div>
+      </div>
+    </article>
+
+    <!-- 2. email Sarah -->
+    <article class="uc-card uc-c2">
+      <span class="uc-tag">YOU SAY</span>
+      <p class="uc-cmd">"email Sarah I'm running late"</p>
+      <div class="uc-mock uc-m2">
+        <div class="uc-row uc-field-to"><span class="uc-key">To</span><span class="uc-val uc-fill-to">Sarah</span></div>
+        <div class="uc-row uc-field-sub"><span class="uc-key">Subject</span><span class="uc-val uc-fill-sub">Running late</span></div>
+        <p class="uc-body-type">Hi Sarah, running about ten minutes behind. Be there soon.</p>
+        <button class="uc-send">Send</button>
+      </div>
+    </article>
+
+    <!-- 3. tip math -->
+    <article class="uc-card uc-c3">
+      <span class="uc-tag">YOU ASK</span>
+      <p class="uc-cmd">"what's an 18% tip on 46.80"</p>
+      <div class="uc-mock uc-m3">
+        <div class="uc-calc">
+          <span class="uc-calc-label">Total</span>
+          <div class="uc-count">
+            <div class="uc-count-track">
+              <span>49.10</span>
+              <span>51.00</span>
+              <span>52.80</span>
+              <span>54.10</span>
+              <span>55.22</span>
+            </div>
           </div>
-          <div class="chip chip--control">
-            <span class="chip__ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M7 20h10"/><path d="M8 11h.01M12 11h.01M16 11h.01"/></svg></span>
-            <span><span class="chip__t">App control</span><br><span class="chip__s">macOS accessibility</span></span>
-            <span class="chip__ok"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></span>
+        </div>
+      </div>
+    </article>
+
+    <!-- 4. trash screenshots -->
+    <article class="uc-card uc-c4">
+      <span class="uc-tag">YOU SAY</span>
+      <p class="uc-cmd">"move old screenshots to Trash"</p>
+      <div class="uc-mock uc-m4">
+        <div class="uc-confirm">Move 3 items?</div>
+        <div class="uc-files">
+          <span class="uc-file uc-f-a"></span>
+          <span class="uc-file uc-f-b"></span>
+          <span class="uc-file uc-f-c"></span>
+        </div>
+        <div class="uc-trash">
+          <span class="uc-trash-lid"></span>
+          <span class="uc-trash-can"></span>
+        </div>
+      </div>
+    </article>
+
+    <!-- 5. reminder -->
+    <article class="uc-card uc-c5">
+      <span class="uc-tag">YOU SAY</span>
+      <p class="uc-cmd">"set a reminder for 6pm"</p>
+      <div class="uc-mock uc-m5">
+        <div class="uc-remind">
+          <span class="uc-box"></span>
+          <span class="uc-remind-text">Leave for the station</span>
+          <span class="uc-time">6:00 PM</span>
+        </div>
+      </div>
+    </article>
+
+    <!-- 6. find PDF -->
+    <article class="uc-card uc-c6">
+      <span class="uc-tag">YOU SAY</span>
+      <p class="uc-cmd">"find my tax PDF"</p>
+      <div class="uc-mock uc-m6">
+        <div class="uc-search"><span class="uc-search-icon"></span><span class="uc-query">tax</span><span class="uc-caret"></span></div>
+        <div class="uc-results">
+          <div class="uc-res uc-r1"><span class="uc-doc"></span>taxes_2024.pdf</div>
+          <div class="uc-res uc-r2"><span class="uc-doc"></span>w2_summary.pdf</div>
+          <div class="uc-res uc-r3"><span class="uc-doc"></span>receipts_q4.pdf</div>
+        </div>
+      </div>
+    </article>
+
+    <!-- 7. crossword browser -->
+    <article class="uc-card uc-c7">
+      <span class="uc-tag">YOU SAY</span>
+      <p class="uc-cmd">"open the crossword"</p>
+      <div class="uc-mock uc-m7">
+        <div class="uc-browser">
+          <div class="uc-browser-bar"><i></i><i></i><i></i><span class="uc-url">example.com</span></div>
+          <div class="uc-loadbar"><span class="uc-loadfill"></span></div>
+          <div class="uc-browser-body uc-grid-mini">
+            <s></s><s></s><s></s><s></s>
+            <s></s><s></s><s></s><s></s>
+            <s></s><s></s><s></s><s></s>
           </div>
-          <div class="netrow">
-            <span class="lbl">Network</span>
-            <span class="toggle" role="img" aria-label="network off"><i></i></span>
+        </div>
+      </div>
+    </article>
+
+    <!-- 8. play calm -->
+    <article class="uc-card uc-c8">
+      <span class="uc-tag">YOU SAY</span>
+      <p class="uc-cmd">"play something calm"</p>
+      <div class="uc-mock uc-m8">
+        <div class="uc-eq">
+          <i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+        </div>
+        <div class="uc-now">
+          <span class="uc-now-dot"></span>
+          <span class="uc-now-text">Quiet Hours</span>
+        </div>
+        <div class="uc-progress"><span class="uc-progress-fill"></span></div>
+      </div>
+    </article>
+
+    <!-- 9. thank-you note -->
+    <article class="uc-card uc-c9">
+      <span class="uc-tag">YOU ASK</span>
+      <p class="uc-cmd">"write a thank-you note"</p>
+      <div class="uc-mock uc-m9">
+        <div class="uc-note">
+          <span class="uc-nline uc-nl1"></span>
+          <span class="uc-nline uc-nl2"></span>
+          <span class="uc-nline uc-nl3"></span>
+          <span class="uc-nline uc-nl4"></span>
+        </div>
+      </div>
+    </article>
+
+    <!-- 10. summarize -->
+    <article class="uc-card uc-c10">
+      <span class="uc-tag">YOU ASK</span>
+      <p class="uc-cmd">"summarize this page"</p>
+      <div class="uc-mock uc-m10">
+        <div class="uc-long">
+          <span></span><span></span><span></span><span></span><span></span><span></span>
+        </div>
+        <ul class="uc-bullets">
+          <li class="uc-b1">Key point one</li>
+          <li class="uc-b2">Key point two</li>
+          <li class="uc-b3">Key point three</li>
+        </ul>
+      </div>
+    </article>
+
+    <!-- 11. calendar -->
+    <article class="uc-card uc-c11">
+      <span class="uc-tag">YOU SAY</span>
+      <p class="uc-cmd">"add lunch with Mia to Friday"</p>
+      <div class="uc-mock uc-m11">
+        <div class="uc-cal">
+          <div class="uc-cal-head"><span>M</span><span>T</span><span>W</span><span>T</span><span>F</span></div>
+          <div class="uc-cal-cols">
+            <span class="uc-col"></span><span class="uc-col"></span><span class="uc-col"></span><span class="uc-col"></span>
+            <span class="uc-col uc-col-fri"><span class="uc-event">Lunch, Mia</span></span>
           </div>
+        </div>
+      </div>
+    </article>
+
+    <!-- 12. to-do list -->
+    <article class="uc-card uc-c12">
+      <span class="uc-tag">YOU ASK</span>
+      <p class="uc-cmd">"turn this into a to-do list"</p>
+      <div class="uc-mock uc-m12">
+        <div class="uc-todo uc-t1"><span class="uc-tbox"></span><span class="uc-ttext">Draft the agenda</span></div>
+        <div class="uc-todo uc-t2"><span class="uc-tbox"></span><span class="uc-ttext">Book the room</span></div>
+        <div class="uc-todo uc-t3"><span class="uc-tbox"></span><span class="uc-ttext">Send invites</span></div>
+        <div class="uc-todo uc-t4"><span class="uc-tbox"></span><span class="uc-ttext">Share the notes</span></div>
+      </div>
+    </article>
+
+  </div>
+</section>
+
+<!-- OFFLINE + PRIVACY + STATS -->
+<section id="offline" class="sx-offline" data-reveal aria-label="Works offline">
+  <div class="sx-offline-grid">
+    <div class="sx-offline-left">
+      <div class="sx-toggle" role="img" aria-label="Wi-Fi switched off">
+        <span class="sx-toggle-label">Wi-Fi</span>
+        <span class="sx-toggle-switch"><span class="sx-toggle-knob"></span></span>
+        <span class="sx-toggle-state">OFF</span>
+      </div>
+      <div class="sx-flightpath" aria-hidden="true">
+        <span class="sx-plane"></span>
+      </div>
+      <p class="sx-offline-caption">Wi-Fi off. Still works.</p>
+    </div>
+    <ul class="sx-tasklist" aria-label="Tasks still completing">
+      <li class="sx-task"><span class="sx-check" aria-hidden="true"></span>Rename the open file</li>
+      <li class="sx-task"><span class="sx-check" aria-hidden="true"></span>Open the second tab</li>
+      <li class="sx-task"><span class="sx-check" aria-hidden="true"></span>Scroll to the footer</li>
+      <li class="sx-task"><span class="sx-check" aria-hidden="true"></span>Copy the selection</li>
+    </ul>
+  </div>
+</section>
+
+<section class="sx-privacy" data-reveal aria-label="Built to stay safe">
+  <h2 class="sx-privacy-title">Built to stay safe</h2>
+  <div class="sx-privacy-grid">
+    <div class="sx-card sx-card-shield" data-reveal>
+      <div class="sx-bigshield" aria-hidden="true">
+        <svg viewBox="0 0 64 76" class="sx-bigshield-svg" role="img" aria-label="Shield drawing in">
+          <path class="sx-shield-path" d="M32 4 L58 14 L58 36 C58 54 46 66 32 72 C18 66 6 54 6 36 L6 14 Z"/>
+          <path class="sx-shield-mark" d="M22 38 L29 46 L44 28"/>
+        </svg>
+      </div>
+      <p class="sx-card-copy">On-device by design.</p>
+    </div>
+
+    <div class="sx-card sx-card-pass" data-reveal>
+      <label class="sx-field-label">Password</label>
+      <div class="sx-field" aria-label="Password field, contents never read">
+        <span class="sx-dots" aria-hidden="true">
+          <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+        </span>
+        <span class="sx-redact" aria-hidden="true"></span>
+      </div>
+      <p class="sx-not-read">not read</p>
+    </div>
+
+    <div class="sx-card sx-card-confirm" data-reveal>
+      <div class="sx-confirm">
+        <p class="sx-confirm-q">Send this email?</p>
+        <div class="sx-confirm-actions">
+          <button type="button" class="sx-btn sx-btn-keep">Keep</button>
+          <button type="button" class="sx-btn sx-btn-send">Send</button>
         </div>
       </div>
     </div>
   </div>
 </section>
 
-<!-- ===================== HOW IT WORKS ===================== -->
-<section class="band" id="how">
-  <div class="wrap">
-    <div class="sec-head">
-      <span class="eyebrow">How it works</span>
-      <h2>Tap. Talk. It acts. You stay in charge.</h2>
-      <p>One key starts it. Each pause is one request. Risky steps wait for you, and there is always a stop control.</p>
+<section class="sx-stats" data-reveal aria-label="By the numbers">
+  <div class="sx-stats-grid">
+    <div class="sx-tile" data-reveal>
+      <div class="sx-stat-num" data-count="100" data-suffix="%">0%</div>
+      <div class="sx-stat-cap">on-device</div>
     </div>
-    <div class="cols">
-      <div class="col">
-        <span class="col__n">01</span>
-        <h3>Tap Right Option</h3>
-        <p>Press Right Option, or open the menu-bar box. In session mode, every pause is a new command.</p>
+    <div class="sx-tile" data-reveal>
+      <div class="sx-stat-num" data-count="0">0</div>
+      <div class="sx-stat-cap">telemetry events</div>
+    </div>
+    <div class="sx-tile" data-reveal>
+      <div class="sx-stat-num sx-stat-word">
+        <span class="sx-stat-text">Offline</span>
+        <span class="sx-stat-check" aria-hidden="true"></span>
       </div>
-      <div class="col">
-        <span class="col__n">02</span>
-        <h3>Talk, or type</h3>
-        <p>Say it in plain words. Handy turns your voice into text on-device. Misheard? Type it in the bar instead.</p>
-      </div>
-      <div class="col">
-        <span class="col__n">03</span>
-        <h3>It acts on screen</h3>
-        <p>It reads the screen and drives real apps: open apps, draft email, find files, set reminders, answer questions.</p>
-      </div>
-      <div class="col">
-        <span class="col__n">04</span>
-        <h3>You confirm the risky bits</h3>
-        <p>Send, delete or pay shows a confirmation card first. Nothing irreversible happens without your yes.</p>
-      </div>
+      <div class="sx-stat-cap">ready anywhere</div>
     </div>
   </div>
 </section>
 
-<!-- ===================== DEMOS ===================== -->
-<section class="band band--tint" id="demos">
-  <div class="wrap">
-    <div class="sec-head">
-      <span class="eyebrow">Use cases</span>
-      <h2>Say it, watch it happen.</h2>
-      <p>A few of the things it does, shown with placeholder data.</p>
-    </div>
-
-    <div class="demos">
-
-      <!-- Demo 1: open Slack -->
-      <div class="demo demo--open">
-        <p class="demo__cmd"><span class="you">You say</span> <b>&ldquo;open Slack&rdquo;</b></p>
-        <div class="demo__stage">
-          <div class="minibar">
-            <span class="orb"></span>
-            <span class="status">
-              <span class="s-listen">Listening</span>
-              <span class="s-work">Working</span>
-              <span class="s-done">Done</span>
-            </span>
-            <span class="stop"><i></i>Stop</span>
-          </div>
-          <span class="caption"><span class="wave"><i></i><i></i><i></i><i></i></span> open Slack</span>
-          <div class="win">
-            <div class="win__bar"><span class="d"></span> Slack</div>
-            <div class="win__body">
-              <div class="applogo"><span class="glyph" style="background:linear-gradient(135deg,#36C5F0,#2EB67D)"></span> Slack</div>
-              <div class="skel w1" style="margin-top:12px"></div>
-              <div class="skel w2"></div>
-              <div class="skel w3"></div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Demo 2: email draft -->
-      <div class="demo demo--mail">
-        <p class="demo__cmd"><span class="you">You say</span> <b>&ldquo;email Sarah I&rsquo;m running late&rdquo;</b></p>
-        <div class="demo__stage">
-          <div class="minibar">
-            <span class="orb"></span>
-            <span class="status">
-              <span class="s-listen">Listening</span>
-              <span class="s-work">Drafting</span>
-              <span class="s-done">Draft ready</span>
-            </span>
-            <span class="stop"><i></i>Stop</span>
-          </div>
-          <span class="caption"><span class="wave"><i></i><i></i><i></i></span> email Sarah I&rsquo;m running late</span>
-          <div class="win">
-            <div class="win__bar"><span class="d"></span> New message (draft)</div>
-            <div class="win__body mail">
-              <div class="mail__row"><span class="k">To</span><span class="v type type--to">Sarah</span></div>
-              <div class="mail__row"><span class="k">Subject</span><span class="v">Running late</span></div>
-              <div class="mail__body"><span class="type type--body">Hi Sarah, running a few</span></div>
-              <span class="mail__send">Save draft</span>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Demo 3: answer in the bar -->
-      <div class="demo demo--answer">
-        <p class="demo__cmd"><span class="you">You ask</span> <b>&ldquo;what&rsquo;s an 18% tip on 46.80?&rdquo;</b></p>
-        <div class="demo__stage">
-          <div class="minibar">
-            <span class="orb"></span>
-            <span class="status">
-              <span class="s-listen">Listening</span>
-              <span class="s-work">Thinking</span>
-              <span class="s-done">Answered</span>
-            </span>
-            <span class="stop"><i></i>Stop</span>
-          </div>
-          <span class="caption"><span class="wave"><i></i><i></i><i></i></span> what&rsquo;s an 18% tip on 46.80</span>
-          <div class="answer">
-            <div>18% of 46.80 is <b>8.42</b></div>
-            <div class="big">Total 55.22</div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Demo 4: confirmation gate -->
-      <div class="demo demo--gate">
-        <p class="demo__cmd"><span class="you">You say</span> <b>&ldquo;move the old screenshots to Trash&rdquo;</b></p>
-        <div class="demo__stage">
-          <div class="minibar">
-            <span class="orb"></span>
-            <span class="status">
-              <span class="s-listen">Listening</span>
-              <span class="s-work">Working</span>
-              <span class="s-ask">Needs your ok</span>
-              <span class="s-done">Done</span>
-            </span>
-            <span class="stop"><i></i>Stop</span>
-          </div>
-          <span class="caption"><span class="wave"><i></i><i></i><i></i></span> move the old screenshots to Trash</span>
-          <div class="confirm">
-            <div class="confirm__h"><span class="warn">!</span> Move 14 files to Trash?</div>
-            <p>Screenshots older than 30 days in ~/Desktop. You can put them back from Trash.</p>
-            <div class="confirm__row">
-              <span class="confirm__btn">Cancel</span>
-              <span class="confirm__btn yes" style="position:relative">Move to Trash<span class="halo"></span></span>
-            </div>
-          </div>
-          <div class="done-tick"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg></div>
-        </div>
-      </div>
-
-      <!-- Demo 5: type to fix a mis-hear -->
-      <div class="demo demo--type">
-        <p class="demo__cmd"><span class="you">It misheard</span> <b>so you type the fix</b></p>
-        <div class="demo__stage">
-          <div class="minibar">
-            <span class="orb"></span>
-            <span class="status">
-              <span class="s-listen">Misheard</span>
-              <span class="s-work">Running</span>
-              <span class="s-done">Done</span>
-            </span>
-            <span class="stop"><i></i>Stop</span>
-          </div>
-          <div class="typebox">
-            <span class="field"><span class="type">set a timer for 10 minutes</span></span>
-            <span class="send">Send</span>
-          </div>
-          <p class="mishear">Heard <s>set a timer for ten minute</s>. You corrected it in the box.</p>
-        </div>
-      </div>
-
-      <!-- Demo 6 lives in the hero. Sixth card points back to it. -->
-      <div class="demo demo--open" aria-hidden="false">
-        <p class="demo__cmd"><span class="you">The point</span> <b>everything stays on your Mac</b></p>
-        <div class="demo__stage">
-          <div class="minibar">
-            <span class="orb"></span>
-            <span class="status"><span class="s-done" style="opacity:1">Offline ready</span></span>
-          </div>
-          <span class="caption" style="opacity:1;animation:none"><span class="wave"><i></i><i></i><i></i></span> works with Wi-Fi off</span>
-          <div class="win" style="opacity:1;transform:none;animation:none">
-            <div class="win__bar"><span class="d"></span> No network needed</div>
-            <div class="win__body">
-              <p class="muted" style="font-size:13px;margin:0 0 10px">Speech, model and control all run locally. See it live at the top of the page.</p>
-              <a class="btn" href="#offline-stage" style="padding:8px 14px;font-size:13px">Replay the offline demo</a>
-            </div>
-          </div>
-        </div>
-      </div>
-
-    </div>
-    <p class="disclaimer">Mockups use placeholder names and numbers. Speech is not perfect, which is why you can type instead.</p>
-  </div>
-</section>
-
-<!-- ===================== WHY OFFLINE ===================== -->
-<section class="band" id="offline">
-  <div class="wrap">
-    <div class="sec-head">
-      <span class="eyebrow">Why offline matters</span>
-      <h2>A voice agent that never has to phone home.</h2>
-      <p>Most assistants ship your voice and your screen to someone else&rsquo;s server. This one does not have to.</p>
-    </div>
-    <div class="why">
-      <div class="col">
-        <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></span>
-        <h3>Private by default</h3>
-        <p>Your voice and your screen stay on the laptop. No account, no telemetry.</p>
-      </div>
-      <div class="col">
-        <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 8.8A16 16 0 0 1 22 8.8"/><path d="M5 12.5a11 11 0 0 1 14 0"/><path d="M8.5 16a6 6 0 0 1 7 0"/><path d="m2 2 20 20"/></svg></span>
-        <h3>Works with the network off</h3>
-        <p>On a plane or bad hotel Wi-Fi, the on-device path keeps running. No key, no bill.</p>
-      </div>
-      <div class="col">
-        <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4 7v5c0 4.4 3.1 7.9 8 9 4.9-1.1 8-4.6 8-9V7l-8-4Z"/><path d="m9 12 2 2 4-4"/></svg></span>
-        <h3>Cloud only if you ask</h3>
-        <p>Add your own OpenRouter key to route a hard task to the cloud. Opt-in, never the default.</p>
-      </div>
-    </div>
-  </div>
-</section>
-
-<!-- ===================== QUICKSTART ===================== -->
 <section class="band band--tint" id="quickstart">
   <div class="wrap">
     <div class="sec-head">
@@ -398,6 +581,8 @@ cd parachute
   </div>
 </footer>
 
+<script src="js/support.js"></script>
 <script src="js/main.js"></script>
 </body>
 </html>
+
