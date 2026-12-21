@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Voice Agent</title>
+<title>Parachute</title>
 <link rel="stylesheet" href="app.css">
 <style>
   body { background: var(--raised); overflow: hidden; }
@@ -48,6 +48,7 @@
     <button class="switch" id="pause" role="switch" aria-checked="true" aria-label="Listening. Turn off to pause."></button>
   </div>
   <div class="err banner" id="err" hidden></div>
+  <button id="update" hidden style="all:unset;box-sizing:border-box;display:block;width:100%;margin:0 0 8px;padding:9px 12px;border-radius:12px;background:rgba(110,231,197,.12);border:1px solid rgba(110,231,197,.35);color:#6EE7C5;font:600 13px/1.3 inherit;text-align:left;cursor:pointer"></button>
 
   <div class="hot" id="hot">
     <div id="hk-sess-row"><span>Talk (tap)</span><span id="hk-sess"></span></div>
@@ -151,8 +152,23 @@ $("#b-say").addEventListener("click", () => tauri("open_window", { name: "onboar
 $("#b-quit").addEventListener("click", () => tauri("quit_app"));
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") tauri("close_window", { name: "popover" }); });
 
+async function refreshUpdate() {
+  try {
+    const u = await api("/api/version");
+    const el = $("#update");
+    if (u && u.update_available) {
+      el.textContent = "Update available (v" + u.latest + "). Click to download.";
+      el.hidden = false;
+    } else {
+      el.hidden = true;
+    }
+  } catch (_) { /* offline: no update prompt, which is the whole point */ }
+}
+$("#update").addEventListener("click", () => api("/api/update/open", {}).catch(() => {}));
+
 poll(refreshUi, 1000);
 poll(async () => { await Promise.all([refreshState(), refreshActivity(), refreshMemory()].map((p) => p.catch(() => {}))); }, 3000);
+refreshUpdate();
 </script>
 </body>
 </html>

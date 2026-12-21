@@ -25,9 +25,11 @@ import SoundAnalysis
 
 setvbuf(stdout, nil, _IOLBF, 0)
 
+let emitLock = NSLock()
+
 func emit(_ d: [String: Any]) {
     if let data = try? JSONSerialization.data(withJSONObject: d), let s = String(data: data, encoding: .utf8) {
-        print(s)
+        emitLock.lock(); print(s); emitLock.unlock()   // one whole JSON line at a time, from any thread
     }
 }
 
@@ -157,9 +159,17 @@ final class Segmenter {
         do {
             try d.write(to: url)
             let secs = Double(frames.count * FRAME) / RATE
-            // the classifier runs ~1 s behind: give it a moment to score the end of the clip
+            let g = mic.gen
+            // the classifier runs ~1 s behind: give it a moment to score the end of the clip, then
+            // emit on q only if the session is still the same live one (not muted or restarted since)
             DispatchQueue.global().asyncAfter(deadline: .now() + 0.7) {
-                emit(["clip": url.path, "secs": secs, "speech": speech.score(a, b) ?? -1])
+                mic.q.async {
+                    guard mic.running, mic.gen == g else {
+                        try? FileManager.default.removeItem(at: url)   // a clip from before a pause: discard
+                        return
+                    }
+                    emit(["clip": url.path, "secs": secs, "speech": speech.score(a, b) ?? -1])
+                }
             }
         } catch {
             emit(["error": "couldn't save a clip: \(error.localizedDescription)"])
@@ -175,6 +185,8 @@ final class Mic {
     var converter: AVAudioConverter?
     let target = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: RATE, channels: 1, interleaved: false)!
     var on = false
+    var running = false        // owned by q: true only between listen and mute. Gates all audio work.
+    var gen = 0                // bumped on every mute, so a clip scheduled before it is not emitted after
     var analyzer: SNAudioStreamAnalyzer?
     var analyzed: AVAudioFramePosition = 0
 
@@ -199,6 +211,7 @@ final class Mic {
         do {
             try engine.start()
             on = true
+            q.sync { self.seg.restart(); self.running = true }  // fresh segmenter; open the gate
             emit(["mic": "on"])
         } catch {
             input.removeTap(onBus: 0)
@@ -208,12 +221,20 @@ final class Mic {
 
     func stop() {
         if !on { return }
+        on = false
         engine.inputNode.removeTap(onBus: 0)
         engine.stop()   // closes the mic: macOS's orange dot goes away
-        on = false
-        analyzer?.completeAnalysis()
-        analyzer = nil
-        q.async { self.pending = []; if self.seg.inSpeech { emit(["speaking": false]) }; self.seg.restart() }
+        // Shut the gate and tear the analyzer down on q, where it is used, so no buffer already
+        // queued is segmented and no clip is emitted after mute. gen++ voids any pending clip.
+        q.async {
+            self.running = false
+            self.gen += 1
+            self.analyzer?.completeAnalysis()
+            self.analyzer = nil
+            self.pending = []
+            if self.seg.inSpeech { emit(["speaking": false]) }
+            self.seg.restart()
+        }
         emit(["mic": "off"])
     }
 
@@ -223,6 +244,7 @@ final class Mic {
             emit(["error": "can't read \(path)"]); exit(1)
         }
         let fmt = file.processingFormat
+        q.sync { self.seg.restart(); self.running = true }   // tests feed take() directly: open the gate
         converter = AVAudioConverter(from: fmt, to: target)
         analyzer = SNAudioStreamAnalyzer(format: target)
         if let req = try? SNClassifySoundRequest(classifierIdentifier: .version1) {
@@ -265,6 +287,7 @@ final class Mic {
         let samples = Array(UnsafeBufferPointer(start: ch[0], count: Int(out.frameLength)))
         let n = AVAudioFramePosition(out.frameLength)
         q.async {
+            guard self.running else { return }   // muted: drop audio captured around the pause
             self.analyzer?.analyze(out, atAudioFramePosition: self.analyzed)
             self.analyzed += n
             self.pending.append(contentsOf: samples)

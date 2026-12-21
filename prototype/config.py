@@ -39,7 +39,7 @@ DEFAULTS: Dict[str, Any] = {
     "browser": "Google Chrome",
     # Where email drafts open: "gmail" (Gmail in Chrome) or "mail" (Apple Mail).
     "email_client": "gmail",
-    "search_url": "https://duckduckgo.com/?q=",
+    "search_url": "https://www.google.com/search?q=",
     "user_name": "",
     # Local memory of facts the user asked it to keep (APP_DIR/memory.json).
     "memory": {"enabled": True},

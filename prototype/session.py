@@ -96,6 +96,7 @@ class Session:
         self.last_activity = 0.0
         self.proc: Any = None
         self._lock = threading.Lock()
+        self._state_lock = threading.Lock()  # guards state so a clip can't slip past a pause/stop
         self._clips = threading.Semaphore(1)  # one transcription at a time, in order
 
     # ------------------------------------------------------------ helper process
@@ -136,7 +137,9 @@ class Session:
                 self.on_event(json.loads(line))
             except ValueError:
                 continue
-        if self.state != "off":
+        # Only the reader of the live helper may report it gone: a restart starts a new reader,
+        # and this old one must not clobber the fresh session's state.
+        if self.proc is proc and self.state != "off":
             self.state = "off"
             self.error = "The listener stopped. Start the session again."
 
@@ -154,15 +157,30 @@ class Session:
         self._send("listen")
 
     def stop(self, why: str = "") -> None:
-        self.state, self.speaking, self.turns = "off", False, []
+        with self._state_lock:
+            was = self.state
+            self.state, self.speaking, self.turns, self.heard = "off", False, [], ""
+            if why:
+                self.error = why
         self._send("mute")
-        if why:
-            self.error = why
+        if was != "off":
+            self._cancel_work()  # Stop means stop: drop whatever was already heard
 
     def pause(self) -> None:
-        if self.state == "listening":
+        with self._state_lock:
+            if self.state != "listening":
+                return
             self.state, self.speaking = "paused", False
-            self._send("mute")
+            self.last_activity = self.clock()
+        self._send("mute")
+        self._cancel_work()  # stop acting on anything already heard, keep the conversation for resume
+
+    def _cancel_work(self) -> None:
+        """Drop any command already heard: cancel the running one, empty the queue, close an open card."""
+        try:
+            self.service.stop_current()
+        except Exception:
+            pass
 
     def resume(self) -> None:
         if self.state == "paused":
@@ -188,8 +206,11 @@ class Session:
     def _idle_watch(self) -> None:
         while self.proc is not None and self.proc.poll() is None:
             time.sleep(5)
-            if self.state == "listening" and not self.service.busy and self.clock() - self.last_activity > IDLE_END_S:
+            quiet = self.clock() - self.last_activity
+            if self.state == "listening" and not self.service.busy and quiet > IDLE_END_S:
                 self.stop("Session ended after 5 minutes of quiet.")
+            elif self.state == "paused" and quiet > IDLE_END_S * 2:
+                self.stop("Session ended after a long pause.")
 
     # ------------------------------------------------------------ events
 
@@ -198,7 +219,7 @@ class Session:
             self.toggle()
         elif "speaking" in d:
             self.speaking = bool(d["speaking"])
-            if self.speaking:
+            if self.speaking and self.state == "listening":
                 self.last_activity = self.clock()
         elif d.get("clip"):
             threading.Thread(target=self.on_clip, args=(d["clip"], float(d.get("speech", -1))), daemon=True).start()
@@ -229,10 +250,13 @@ class Session:
     def hear(self, text: str) -> Optional[str]:
         """What one utterance does. Returns what happened, for tests."""
         text = text.strip()
-        if self.state != "listening" or is_noise(text):
+        if is_noise(text):
             return None
-        self.heard = text
-        self.last_activity = self.clock()
+        with self._state_lock:
+            if self.state != "listening":
+                return None
+            self.heard = text
+            self.last_activity = self.clock()
         bare = text.strip(" .!?,").lower()
         if STOP_SESSION.match(bare):
             self.stop()
@@ -240,10 +264,33 @@ class Session:
         if PAUSE_SESSION.match(bare):
             self.pause()
             return "paused"
+        # Decide and act under the lock, so a pause or stop can't slip in between the two and
+        # let a just-heard command answer a card or run after the user silenced the session.
+        with self._state_lock:
+            if self.state != "listening":
+                return None
+            prompt = self.live.prompt
+            if prompt:  # a question is open: "yes, send it" / "no" / "the second one" answers it
+                return self._answer(prompt, bare)
+            job = self.service.submit(text, interrupt=False, context=self.context())
+        if job is not None:
+            threading.Thread(target=self._remember, args=(text, job), daemon=True).start()
+            return "submitted"
+        return "dropped"
+
+    def say(self, text: str) -> Optional[str]:
+        """A typed command: correct a mis-hear, or just type instead of talk. Deliberate, so it runs
+        even when paused and without opening the mic, and it threads into the same conversation."""
+        text = (text or "").strip()
+        if not text:
+            return None
+        self.heard = text
+        self.last_activity = self.clock()
+        bare = text.strip(" .!?,").lower()
         prompt = self.live.prompt
-        if prompt:  # a question is open: "yes, send it" / "no" / "the second one" answers it
+        if prompt:  # a typed "yes"/"no"/name answers an open card too
             return self._answer(prompt, bare)
-        job = self.service.submit(text, interrupt=False, context=self.context())
+        job = self.service.submit(text, interrupt=False, context=self.context(), force=True)
         if job is not None:
             threading.Thread(target=self._remember, args=(text, job), daemon=True).start()
             return "submitted"

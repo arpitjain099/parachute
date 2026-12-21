@@ -219,7 +219,7 @@ def cmd_eval(args: argparse.Namespace, cfg: Dict[str, Any]) -> int:
 
 
 def cmd_doctor(args: argparse.Namespace, cfg: Dict[str, Any]) -> int:
-    print("Voice Agent doctor")
+    print("Parachute doctor")
     worst = doctor.print_checks(doctor.run_checks(cfg))
     if args.permissions:
         print("\nAsking macOS for permissions (approve each prompt):")
@@ -270,7 +270,7 @@ def connect_handy(cfg: Dict[str, Any], assume_yes: bool = False) -> bool:
     print(handy.install_hook())
     ok, _ = handy.settings_status(port)
     if ok:
-        print("Handy settings already point at Voice Agent.")
+        print("Handy settings already point at Parachute.")
         return True
     was_running = handy.running()
     if was_running:
@@ -470,7 +470,7 @@ def cmd_log(args: argparse.Namespace, cfg: Dict[str, Any]) -> int:
 
 def cmd_setup(args: argparse.Namespace, cfg: Dict[str, Any]) -> int:
     y = args.yes
-    print("Voice Agent setup. Every step can be rerun; nothing is deleted.")
+    print("Parachute setup. Every step can be rerun; nothing is deleted.")
 
     step("1/6 This Mac")
     ram = doctor.ram_gb()
@@ -556,7 +556,7 @@ Ready. Try it:
 # ------------------------------------------------------------------ entry
 
 def main(argv: Optional[List[str]] = None) -> int:
-    p = argparse.ArgumentParser(prog="va", description="Voice Agent: local voice commands for macOS (Phase 0 prototype)")
+    p = argparse.ArgumentParser(prog="va", description="Parachute: local voice commands for macOS (Phase 0 prototype)")
     sub = p.add_subparsers(dest="cmd")
 
     s = sub.add_parser("setup", help="guided onboarding: model, Handy, server, permissions")

@@ -466,6 +466,8 @@ class Agent:
         last_app = ""
         max_steps = int(self.cfg.get("max_steps", 12))
         for _step in range(max_steps):
+            if self.stop.is_set():  # Stop pressed mid-task: halt before the next model turn or action
+                raise Stopped()
             reply = self.llm.chat(messages, tools)
             res.llm_calls += 1
             if not reply.calls:

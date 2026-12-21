@@ -1,4 +1,4 @@
-// Voice Agent: menu bar shell around the local server.
+// Parachute: menu bar shell around the local server.
 //
 // The shell starts the bundled server (or uses one that is already running),
 // puts an icon in the menu bar, and shows pages the server serves. It polls
@@ -26,7 +26,7 @@ const POPOVER: (f64, f64) = (380.0, 600.0);
 const PILL: (f64, f64) = (640.0, 260.0);
 const CONFIRM: (f64, f64) = (460.0, 620.0);
 // The session bar under the menu bar: state, what it heard, pause and stop. Clickable.
-const ORB: (f64, f64) = (560.0, 56.0);
+const ORB: (f64, f64) = (600.0, 150.0);
 
 
 struct Server(Mutex<Option<Child>>);
@@ -113,7 +113,7 @@ fn build_window(app: &AppHandle, label: &str) -> tauri::Result<WebviewWindow> {
     let b = WebviewWindowBuilder::new(app, label, page(label));
     let b = match label {
         "popover" => b
-            .title("Voice Agent")
+            .title("Parachute")
             .inner_size(POPOVER.0, POPOVER.1)
             .decorations(false)
             .transparent(true)
@@ -122,7 +122,7 @@ fn build_window(app: &AppHandle, label: &str) -> tauri::Result<WebviewWindow> {
             .skip_taskbar(true)
             .visible(false),
         "pill" => b
-            .title("Voice Agent")
+            .title("Parachute")
             .inner_size(PILL.0, PILL.1)
             .decorations(false)
             .transparent(true)
@@ -134,7 +134,7 @@ fn build_window(app: &AppHandle, label: &str) -> tauri::Result<WebviewWindow> {
             .visible_on_all_workspaces(true)
             .visible(false),
         "orb" => b
-            .title("Voice Agent: session")
+            .title("Parachute: session")
             .inner_size(ORB.0, ORB.1)
             .decorations(false)
             .transparent(true)
@@ -146,7 +146,7 @@ fn build_window(app: &AppHandle, label: &str) -> tauri::Result<WebviewWindow> {
             .visible_on_all_workspaces(true)
             .visible(false),
         "confirm" => b
-            .title("Voice Agent: confirm")
+            .title("Parachute: confirm")
             .inner_size(CONFIRM.0, CONFIRM.1)
             .decorations(false)
             .transparent(true)
@@ -156,14 +156,14 @@ fn build_window(app: &AppHandle, label: &str) -> tauri::Result<WebviewWindow> {
             .visible_on_all_workspaces(true)
             .visible(false),
         "onboarding" => {
-            let b = b.title("Welcome to Voice Agent").inner_size(820.0, 640.0).resizable(false).center();
+            let b = b.title("Welcome to Parachute").inner_size(820.0, 640.0).resizable(false).center();
             #[cfg(target_os = "macos")]
             let b = b.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true);
             b
         }
         _ => {
             let b = b
-                .title("Voice Agent Settings")
+                .title("Parachute Settings")
                 .inner_size(1040.0, 700.0)
                 .min_inner_size(820.0, 560.0)
                 .center();
@@ -396,13 +396,14 @@ fn main() {
                     &PredefinedMenuItem::separator(app)?,
                     &MenuItem::with_id(app, "settings", "Settings...", true, None::<&str>)?,
                     &MenuItem::with_id(app, "onboarding", "Set up again", true, None::<&str>)?,
+                    &MenuItem::with_id(app, "update", "Check for Updates...", true, None::<&str>)?,
                     &PredefinedMenuItem::separator(app)?,
-                    &MenuItem::with_id(app, "quit", "Quit Voice Agent", true, None::<&str>)?,
+                    &MenuItem::with_id(app, "quit", "Quit Parachute", true, None::<&str>)?,
                 ],
             )?;
             TrayIconBuilder::with_id("main")
                 .icon_templated(Image::from_bytes(include_bytes!("../icons/tray@2x.png"))?)
-                .tooltip("Voice Agent")
+                .tooltip("Parachute")
                 .menu(&menu)
                 .show_menu_on_left_click(false)
                 .on_menu_event(|app, event| match event.id().as_ref() {
@@ -411,6 +412,17 @@ fn main() {
                     }
                     "settings" => show_main(app, "settings"),
                     "onboarding" => show_main(app, "onboarding"),
+                    "update" => {
+                        // Ask the server (it checks GitHub, cached) and open the right page to download.
+                        thread::spawn(|| {
+                            let url = get_json("/api/version")
+                                .and_then(|v| v.get("url").and_then(|u| u.as_str()).map(String::from))
+                                .unwrap_or_else(|| {
+                                    "https://github.com/arpitjain099/parachute/releases".into()
+                                });
+                            let _ = Command::new("open").arg(url).spawn();
+                        });
+                    }
                     "quit" => {
                         stop_server(app);
                         app.exit(0);
@@ -437,7 +449,7 @@ fn main() {
                     *state.0.lock().unwrap() = child;
                 }
                 if !wait_healthy(Duration::from_secs(30)) {
-                    eprintln!("Voice Agent server did not start; see {}", log_path().display());
+                    eprintln!("Parachute server did not start; see {}", log_path().display());
                     return;
                 }
                 let onboarded = get_json("/api/onboarding")
@@ -457,7 +469,7 @@ fn main() {
             Ok(())
         })
         .build(tauri::generate_context!())
-        .expect("error while building Voice Agent");
+        .expect("error while building Parachute");
 
     app.run(|app, event| match event {
         // Closing its windows does not quit it; Quit (menu bar, Dock or Command-Q) does.

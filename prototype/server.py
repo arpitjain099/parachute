@@ -20,6 +20,7 @@ import sys
 import threading
 import time
 import traceback
+import urllib.request
 import uuid
 import socketserver
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -32,6 +33,41 @@ from .agent_types import AgentRunResult
 from .config import HANDY_MARKER, LOG_DIR
 from .live import LiveState
 from .text import CANCEL_PHRASES
+
+APP_VERSION = "0.1.0"  # kept in step with app/src-tauri/tauri.conf.json
+RELEASES_REPO = "arpitjain099/parachute"
+_update_cache: Dict[str, Any] = {"at": 0.0, "data": None}
+
+
+def _ver_tuple(s: str):
+    nums = [int(x) for x in re.findall(r"\d+", s)[:3]]
+    return tuple(nums) if nums else (0,)
+
+
+def check_update(timeout: float = 4.0) -> Dict[str, Any]:
+    """Ask GitHub for the newest release and compare it to this build. Cached for an hour.
+    Offline (the normal case for this app), it just reports the current version, no error."""
+    now = time.time()
+    cached = _update_cache.get("data")
+    if cached is not None and now - float(_update_cache.get("at", 0)) < 3600:
+        return cached
+    data = {"version": APP_VERSION, "latest": "", "update_available": False, "checked": False,
+            "url": f"https://github.com/{RELEASES_REPO}/releases"}
+    try:
+        req = urllib.request.Request(
+            f"https://api.github.com/repos/{RELEASES_REPO}/releases/latest",
+            headers={"Accept": "application/vnd.github+json", "User-Agent": "parachute-updater"})
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            j = json.loads(r.read().decode())
+        tag = str(j.get("tag_name") or "").lstrip("vV")
+        data["latest"] = tag
+        data["url"] = j.get("html_url") or data["url"]
+        data["update_available"] = bool(tag) and _ver_tuple(tag) > _ver_tuple(APP_VERSION)
+        data["checked"] = True
+    except Exception:
+        pass  # offline, rate-limited, or no releases yet: report the current version only
+    _update_cache.update(at=now, data=data)
+    return data
 
 MODEL_ID = "voice-agent"
 
@@ -130,10 +166,12 @@ class AgentService:
         keep = str(self.cfg.get("llm", {}).get("keep_alive", "10m"))
         threading.Thread(target=ollama_keep_alive, args=(self.cfg, keep), name="warm", daemon=True).start()
 
-    def submit(self, utterance: str, wait: bool = False, interrupt: bool = True, context: str = "") -> Optional[Job]:
+    def submit(self, utterance: str, wait: bool = False, interrupt: bool = True, context: str = "",
+               force: bool = False) -> Optional[Job]:
         """interrupt: a new command replaces the running one (a deliberate key press). In a session the
-        mic also hears asides, so speech waits its turn and only "stop" interrupts."""
-        if self.live.paused and not wait:
+        mic also hears asides, so speech waits its turn and only "stop" interrupts.
+        force: run even when paused from the menu bar (a typed command is deliberate)."""
+        if self.live.paused and not wait and not force:
             return None  # paused from the menu bar: ignore commands, dictation is unaffected
         key = utterance.strip().lower()
         now = time.time()
@@ -178,7 +216,7 @@ class AgentService:
     def notify(self, message: str, problem: bool = False) -> None:
         if not self.notify_enabled or self.live.app_present():
             return  # the app's pill shows results itself
-        title = "Voice Agent" + (": problem" if problem else "")
+        title = "Parachute" + (": problem" if problem else "")
         subtitle = f"Cloud: {self.dest}" if self.dest else ""
         osa.notify(message, title, subtitle)
 
@@ -477,6 +515,25 @@ class SettingsAPI:
             except ValueError:
                 return 400, {"error": "action must be start, stop, pause, resume or toggle"}
             return 200, s.snapshot()
+        if path == "/api/say":
+            # A typed command, from the orb's text box or the popover: run it like a spoken one.
+            # Works whether or not a voice session is live, and threads into its conversation if so.
+            text = str(body.get("text") or "").strip()[:2000]
+            if not text:
+                return 400, {"error": "text required"}
+            s = self.service.session
+            if s is not None:
+                s.say(text)
+            else:
+                self.service.submit(text, interrupt=False, force=True)
+            return 200, {"ok": True}
+        if path == "/api/update/open":
+            # Open the releases page so the user can download a newer build (the app is not self-updating yet).
+            try:
+                subprocess.run(["open", check_update().get("url")], check=False, timeout=5)
+            except Exception:
+                pass
+            return 200, {"ok": True}
 
         tag = str(body.get("tag") or "").strip()
         if path == "/api/models/use":
@@ -589,6 +646,8 @@ def make_handler(service: AgentService, port: int):
                 self._send(200, snap)
             elif path == "/api/activity":
                 self._send(200, {"items": service.live.activity_list()})
+            elif path == "/api/version":
+                self._send(200, check_update())
             elif path == "/api/onboarding":
                 self._send(200, settings.onboarding())
             elif path.startswith("/app/"):
@@ -654,7 +713,7 @@ def serve(cfg: Dict[str, Any], agent: Any, notify: bool = True, live: Optional[L
     except OSError as e:
         raise SystemExit(f"Can't listen on {host}:{port} ({e.strerror}). Is another `va serve` already running? Check: lsof -i :{port}")
     httpd.daemon_threads = True
-    print(f"Voice Agent listening on http://{host}:{port}/v1  (model: {cfg['llm']['model']} at {cfg['llm']['base_url']}"
+    print(f"Parachute listening on http://{host}:{port}/v1  (model: {cfg['llm']['model']} at {cfg['llm']['base_url']}"
           + (", DRY RUN" if cfg.get("dry_run") else "") + ")", flush=True)
     try:
         httpd.serve_forever()

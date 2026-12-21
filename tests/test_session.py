@@ -28,14 +28,20 @@ class FakeService:
         self.live = LiveState()
         self.busy = False
         self.submitted = []
+        self.cancelled = 0
+        self.last_force = False
 
-    def submit(self, text, interrupt=True, context=""):
+    def submit(self, text, interrupt=True, context="", force=False):
         self.submitted.append((text, interrupt, context))
+        self.last_force = force
         job = type("J", (), {})()
         job.done = threading.Event()
         job.result = AgentRunResult(utterance=text, source="llm", message=f"did {text}")
         job.done.set()
         return job
+
+    def stop_current(self):
+        self.cancelled += 1
 
 
 def make(clock=None):
@@ -210,3 +216,57 @@ def test_server_exits_when_app_is_gone(tmp_path):
     r = subprocess.run([sys.executable, "-c", code], cwd=str(Path(__file__).resolve().parent.parent), timeout=20)
     app.wait()
     assert r.returncode == 0 and time.time() - t0 < 5
+
+
+def test_stop_cancels_the_running_command_not_just_the_mic():
+    s, svc, proc = make()
+    s.start()
+    assert s.hear("delete all my files") == "submitted"
+    before = svc.cancelled
+    s.stop()
+    assert s.state == "off" and proc.sent[-1] == "mute"
+    assert svc.cancelled == before + 1  # Stop also cancels whatever was already running/queued
+
+
+def test_pause_cancels_the_running_command_and_keeps_the_conversation():
+    s, svc, proc = make()
+    s.start()
+    s.hear("open the calculator")
+    time.sleep(0.05)
+    before = svc.cancelled
+    s.pause()
+    assert s.state == "paused" and proc.sent[-1] == "mute"
+    assert svc.cancelled == before + 1 and s.turns  # cancels in-flight work, keeps turns for resume
+
+
+def test_typed_command_runs_even_while_paused_without_opening_the_mic():
+    s, svc, proc = make()
+    s.start()
+    s.pause()
+    sent_before = list(proc.sent)
+    assert s.say("open notes") == "submitted"
+    assert svc.submitted[-1][0] == "open notes" and svc.last_force is True  # bypasses the paused gate
+    assert proc.sent == sent_before and s.state == "paused"  # no "listen": mic stays closed
+
+
+def test_typed_command_works_with_no_active_session():
+    s, svc, _ = make()
+    assert s.state == "off"
+    assert s.say("what time is it") == "submitted"
+    assert svc.submitted[-1][0] == "what time is it" and svc.last_force is True
+
+
+def test_typed_answer_resolves_an_open_card():
+    s, svc, _ = make()
+    s.start()
+    svc.live.prompt = {"id": "p1", "kind": "confirm", "title": "Send it?", "expires_at": time.time() + 60}
+    assert s.say("yes") == "confirmed"
+
+
+def test_a_dead_old_reader_does_not_clobber_a_freshly_started_session():
+    s, svc, proc = make()
+    s.proc = proc
+    s.state = "listening"
+    other = FakeProc()  # a different, older helper process whose reader loop just ended
+    s._read(other)
+    assert s.state == "listening"  # only the live proc's reader may mark the session stopped

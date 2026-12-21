@@ -75,19 +75,19 @@ def test_elements_by_name():
 
 
 def test_a_send_into_the_wrong_conversation_is_refused():
-    # The exact failure seen live: the click on Yuki didn't open her chat, a group stayed open.
+    # The exact failure seen live: the click on Mia didn't open her chat, a group stayed open.
     screen = """0 standard window WhatsApp
-	11 button message, hello, 02:03, Sent to TCUK Arpit x Teodor, Delivered
-	24 button TCUK Arpit x Teodor: Members: Yanka Todorova
-	27 container Description: Messages in chat with TCUK Arpit x Teodor
+	11 button message, hello, 02:03, Sent to Team Chat, Delivered
+	24 button Team Chat: Members: Alex Rivera
+	27 container Description: Messages in chat with Team Chat
 	40 text area (settable) Description: Compose message"""
     import pytest
     from prototype.tools import ToolError
-    with pytest.raises(ToolError, match="not Yuki"):
-        ui_control.check_recipient("press_key", {"app": "WhatsApp", "key": "Return", "to": "Yuki"}, screen)
-    assert ui_control.check_recipient("press_key", {"to": "tcuk arpit x teodor"}, screen) == "TCUK Arpit x Teodor"
+    with pytest.raises(ToolError, match="not Mia"):
+        ui_control.check_recipient("press_key", {"app": "WhatsApp", "key": "Return", "to": "Mia"}, screen)
+    assert ui_control.check_recipient("press_key", {"to": "team chat"}, screen) == "Team Chat"
     # The chat list mentions people too; only the open conversation counts.
-    assert ui_control.open_conversation(screen) == ["TCUK Arpit x Teodor"]
+    assert ui_control.open_conversation(screen) == ["Team Chat"]
 
 
 def test_agent_never_sends_to_the_wrong_person():

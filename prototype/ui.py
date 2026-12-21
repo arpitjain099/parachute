@@ -34,7 +34,7 @@ class DialogConfirmer(Confirmer):
     def confirm(self, call: ToolCall, summary: str) -> Optional[Dict[str, Any]]:
         args = dict(call.args)
         fields = EDITABLE.get(call.tool, [])
-        title = "Voice Agent: confirm" + (f" ({self.badge})" if self.badge else "")
+        title = "Parachute: confirm" + (f" ({self.badge})" if self.badge else "")
         while True:
             try:
                 default = "Cancel" if call.tool in CANCEL_BY_DEFAULT else "Confirm"
@@ -72,7 +72,7 @@ class DialogAsker(Asker):
         if len(options) == 1:
             return options[0]
         try:
-            out = osa.run("choose", ["Voice Agent", prompt] + options[:20], timeout=self.timeout_s + 10)
+            out = osa.run("choose", ["Parachute", prompt] + options[:20], timeout=self.timeout_s + 10)
         except osa.OsaError:
             return None
         return out if out in options else None

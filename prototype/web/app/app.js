@@ -1,4 +1,4 @@
-/* Voice Agent app: shared helpers. Same-origin only, no dependencies. */
+/* Parachute app: shared helpers. Same-origin only, no dependencies. */
 "use strict";
 
 const $ = (sel, root) => (root || document).querySelector(sel);
@@ -16,7 +16,7 @@ async function api(path, body) {
   try {
     r = await fetch(path, opt);
   } catch (e) {
-    throw new Error("Can't reach the Voice Agent server. Is it running?");
+    throw new Error("Can't reach the Parachute server. Is it running?");
   }
   const data = await r.json().catch(() => ({}));
   if (!r.ok && r.status !== 202) {

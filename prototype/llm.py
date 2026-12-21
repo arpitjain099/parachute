@@ -126,7 +126,7 @@ class OpenAICompatBackend(Backend):
         if self.api_key:
             req.add_header("Authorization", f"Bearer {self.api_key}")
         if "openrouter.ai" in self.base_url:
-            req.add_header("X-Title", "Voice Agent")
+            req.add_header("X-Title", "Parachute")
         return self._send(req)
 
     def _send(self, req: urllib.request.Request) -> Dict[str, Any]:

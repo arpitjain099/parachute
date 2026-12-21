@@ -102,7 +102,7 @@ def run_checks(cfg: Dict[str, Any]) -> List[Check]:
         hs = handy.hook_status()
         checks.append((OK if hs == "ok" else FAIL, "Handy hook", hs, "" if hs == "ok" else "Run: ./va handy connect"))
         ok, problems = handy.settings_status(port)
-        checks.append((OK if ok else FAIL, "Handy settings", "pointed at Voice Agent" if ok else "; ".join(problems),
+        checks.append((OK if ok else FAIL, "Handy settings", "pointed at Parachute" if ok else "; ".join(problems),
                        "" if ok else "Run: ./va handy connect"))
         if ok:
             checks.append((OK, "Hotkeys", f"talk: tap Right Option   one command: {handy.command_hotkey()}   dictation: {handy.dictation_hotkey()}", ""))
@@ -139,7 +139,7 @@ def _finder_probe() -> None:
 def _app_control_probe() -> None:
     from .tools_mac import calendar_run
     if calendar_run(["ask-accessibility"], timeout=20).strip() != "allowed":
-        raise RuntimeError("Turn on Voice Agent in the Accessibility list macOS just opened, then come back.")
+        raise RuntimeError("Turn on Parachute in the Accessibility list macOS just opened, then come back.")
 
 
 PERMISSIONS: Dict[str, Any] = {
@@ -151,7 +151,7 @@ PERMISSIONS: Dict[str, Any] = {
     "Downloads": lambda: _peek(Path.home() / "Downloads"),
     "Desktop": lambda: _peek(Path.home() / "Desktop"),
     "Documents": lambda: _peek(Path.home() / "Documents"),
-    "Notifications": lambda: osa.notify("Voice Agent can show notifications.", "Voice Agent"),
+    "Notifications": lambda: osa.notify("Parachute can show notifications.", "Parachute"),
 }
 _SILENT = {"Calendar": "calendar", "Reminders": "reminders", "Contacts": "contacts", "Finder": "finder",
            "App control": "accessibility"}

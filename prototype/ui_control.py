@@ -102,7 +102,7 @@ def find_mac_cua(cfg: Dict[str, Any]) -> Optional[List[str]]:
 
 
 def _bundled() -> Optional[Path]:
-    """In Voice Agent.app the server and va-mac-cua both sit in Contents/MacOS. The server is
+    """In Parachute.app the server and va-mac-cua both sit in Contents/MacOS. The server is
     a one-file PyInstaller binary: sys.executable is that file, sys._MEIPASS a temp folder."""
     if not getattr(sys, "frozen", False):
         return None

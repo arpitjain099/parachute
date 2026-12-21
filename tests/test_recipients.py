@@ -9,7 +9,7 @@ from prototype.tools import AutoApproveConfirmer, FirstOptionAsker, ToolRunner
 
 CFG = {"llm": {"model": "test", "base_url": "http://127.0.0.1:1/v1"}, "max_steps": 6, "user_name": "Sam Lee", "dry_run": True}
 
-CHARLES = {"from": "Charles Okafor", "email": "charles.okafor@gmail.com", "subject": "Great to meet you",
+CHARLES = {"from": "Charles Okafor", "email": "charles.okafor@example.com", "subject": "Great to meet you",
            "snippet": "Thanks for today", "date": "Dec 17"}
 CHARLIE = {"from": "Charles Wu", "email": "cwu@work.example", "subject": "Lunch", "snippet": "Friday?", "date": "Dec 12"}
 
@@ -40,13 +40,13 @@ def run(utterance, to, mail=None, pick=0):
 
 def test_made_up_address_is_replaced_by_the_one_in_gmail():
     r, asker = run("write an email to charles saying hi", "charles@example.com", mail=[CHARLES])
-    assert r.args["to"] == "charles.okafor@gmail.com"
+    assert r.args["to"] == "charles.okafor@example.com"
     assert not asker.asked
 
 
 def test_name_is_looked_up_in_gmail_when_not_in_contacts():
     r, _ = run("write an email to charles saying hi", "Charles", mail=[CHARLES])
-    assert r.args["to"] == "charles.okafor@gmail.com"
+    assert r.args["to"] == "charles.okafor@example.com"
 
 
 def test_several_people_with_that_name_ask_which():
@@ -93,12 +93,12 @@ def test_address_written_in_an_email_body_is_not_trusted():
 
 def test_one_person_two_addresses_uses_the_one_seen_most_and_skips_robots():
     mail = [
-        {"from": "Charles Green", "email": "cg@emailwatch.co", "subject": "a", "snippet": "", "date": ""},
-        {"from": "Charles Green (via Google Drive)", "email": "drive-shares-dm-noreply@google.com", "subject": "b", "snippet": "", "date": ""},
-        {"from": "Charles", "email": "hello@charles.green", "subject": "c", "snippet": "", "date": ""},
-        {"from": "Charles Green", "email": "cg@emailwatch.co", "subject": "d", "snippet": "", "date": ""},
+        {"from": "Charles Green", "email": "cg@example.com", "subject": "a", "snippet": "", "date": ""},
+        {"from": "Charles Green (via Google Drive)", "email": "drive-shares-dm-noreply@example.com", "subject": "b", "snippet": "", "date": ""},
+        {"from": "Charles", "email": "hello@charles.example", "subject": "c", "snippet": "", "date": ""},
+        {"from": "Charles Green", "email": "cg@example.com", "subject": "d", "snippet": "", "date": ""},
         {"from": "me", "email": "sam@example.com", "subject": "Connecting Charles <> Jonathan", "snippet": "", "date": ""},
     ]
     r, asker = run("write an email to charles saying hi", "Charles", mail=mail)
-    assert r.args["to"] == "cg@emailwatch.co"
+    assert r.args["to"] == "cg@example.com"
     assert not asker.asked

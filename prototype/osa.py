@@ -48,7 +48,7 @@ def explain(err: str, code: Optional[int]) -> str:
     """Turn the common osascript failures into something a user can act on."""
     if code == -1743:
         return ("macOS blocked automation. Open System Settings > Privacy & Security > "
-                "Automation and allow the app running Voice Agent to control the target app.")
+                "Automation and allow the app running Parachute to control the target app.")
     if code == -128:
         return "cancelled"
     if code == -1728 or "Can’t get" in err or "Can't get" in err:
@@ -67,7 +67,7 @@ def _short(err: str) -> str:
     return err.strip()[:300]
 
 
-def notify(message: str, title: str = "Voice Agent", subtitle: str = "") -> None:
+def notify(message: str, title: str = "Parachute", subtitle: str = "") -> None:
     try:
         run("notify", [message[:400], title[:120], subtitle[:120]], timeout=5)
     except OsaError:

@@ -3,17 +3,17 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Voice Agent session</title>
+<title>Parachute session</title>
 <link rel="stylesheet" href="app.css">
 <style>
   html, body { background: transparent; overflow: hidden; margin: 0; }
-  body { cursor: default; user-select: none; -webkit-user-select: none; }
+  body { cursor: default; -webkit-user-select: none; user-select: none; }
   .bar {
-    position: fixed; top: 6px; left: 50%; transform: translateX(-50%);
-    display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 6px 0 8px; box-sizing: border-box;
-    max-width: calc(100% - 12px); border-radius: 20px; background: #0C0D11; border: 1px solid var(--line);
-    box-shadow: 0 8px 24px rgba(0, 0, 0, .45);
+    position: fixed; inset: 6px; display: flex; flex-direction: column; gap: 8px;
+    padding: 9px 10px; box-sizing: border-box; border-radius: 18px;
+    background: #0C0D11; border: 1px solid var(--line); box-shadow: 0 10px 28px rgba(0, 0, 0, .5);
   }
+  .row { display: flex; align-items: center; gap: 10px; }
   .orb { width: 24px; height: 24px; border-radius: 50%; flex: none;
          background: radial-gradient(circle at 35% 30%, #A7F3DF, #6EE7C5 45%, #2C8F7A 100%);
          box-shadow: 0 0 0 0 rgba(110, 231, 197, .5); transition: transform .15s ease-out, filter .2s; }
@@ -22,32 +22,63 @@
   .bar.paused .orb { filter: grayscale(1) brightness(.6); }
   @keyframes talk { 0%,100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(110,231,197,.45) } 50% { transform: scale(1.12); box-shadow: 0 0 0 7px rgba(110,231,197,0) } }
   @keyframes spin { to { transform: rotate(360deg) } }
-  .state { font-size: 13px; font-weight: 600; color: var(--text); white-space: nowrap; }
-  .heard { font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 320px; }
+  .state { font-size: 13px; font-weight: 600; color: var(--text); white-space: nowrap; flex: none; }
+  .heard { font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1 1 auto; }
   .heard:empty { display: none; }
+  .spacer { flex: 1 1 auto; }
   .bar.warn { border-color: var(--amber-line); }
   .bar.warn .heard { color: var(--amber); }
-  button { all: unset; width: 28px; height: 28px; border-radius: 14px; display: flex; align-items: center; justify-content: center;
-           color: var(--text2); cursor: pointer; flex: none; }
-  button:hover { background: var(--hover2); color: var(--text); }
-  button:focus-visible { outline: 2px solid var(--blue); }
+  /* The pinned answer: the last thing it told you, so you can read it (it does not auto-vanish). */
+  .answer { font-size: 13px; line-height: 1.4; color: var(--text); background: var(--hover2);
+            border-radius: 11px; padding: 7px 11px; max-height: 60px; overflow: auto; }
+  .answer:empty { display: none; }
+  .answer .lead { color: var(--mint); font-weight: 600; margin-right: 6px; }
+  /* Round control buttons, now comfortably large and easy to hit. */
+  .ctl { all: unset; width: 38px; height: 38px; border-radius: 19px; display: flex; align-items: center; justify-content: center;
+         color: var(--text2); cursor: pointer; flex: none; background: var(--hover2); }
+  .ctl:hover { background: var(--hover); color: var(--text); }
+  .ctl:active { transform: scale(.94); }
+  .ctl:focus-visible { outline: 2px solid var(--blue); }
   #stop { color: var(--red); }
+  #stop:hover { background: rgba(255, 90, 90, .16); }
+  /* Type a command (or fix what it misheard) and send it to the model. */
+  .input { gap: 8px; }
+  #cmd { flex: 1 1 auto; min-width: 0; height: 34px; border-radius: 10px; border: 1px solid var(--line);
+         background: var(--field, #15161C); color: var(--text); font-size: 13px; padding: 0 11px; outline: none; }
+  #cmd:focus { border-color: var(--blue); }
+  #cmd::placeholder { color: var(--muted); }
+  #send { all: unset; height: 34px; padding: 0 14px; border-radius: 10px; background: var(--mint); color: #06281F;
+          font-size: 13px; font-weight: 600; cursor: pointer; flex: none; display: flex; align-items: center; gap: 6px; }
+  #send:hover { filter: brightness(1.06); }
+  #send:active { transform: scale(.97); }
+  #send[disabled] { opacity: .5; cursor: default; }
 </style>
 </head>
 <body>
 <div class="bar" id="bar" role="status" aria-live="polite">
-  <span class="orb" aria-hidden="true"></span>
-  <span class="state" id="state">Listening</span>
-  <span class="heard" id="heard"></span>
-  <button id="pause" title="Pause listening (the conversation is kept)" aria-label="Pause listening"></button>
-  <button id="stop" title="End the session" aria-label="End the session"></button>
+  <div class="row">
+    <span class="orb" aria-hidden="true"></span>
+    <span class="state" id="state">Listening</span>
+    <span class="heard" id="heard"></span>
+    <span class="spacer"></span>
+    <button class="ctl" id="pause" title="Pause listening (the conversation is kept)" aria-label="Pause listening"></button>
+    <button class="ctl" id="stop" title="End the session" aria-label="End the session"></button>
+  </div>
+  <div class="answer" id="answer" aria-live="polite"></div>
+  <form class="row input" id="form">
+    <input id="cmd" type="text" autocomplete="off" spellcheck="false"
+           placeholder="Type a command, or fix what it heard, then Send" aria-label="Type a command">
+    <button id="send" type="submit">Send</button>
+  </form>
 </div>
 <script src="app.js"></script>
 <script>
 const bar = $("#bar"), stateEl = $("#state"), heard = $("#heard"), pauseBtn = $("#pause"), stopBtn = $("#stop");
+const answer = $("#answer"), form = $("#form"), cmd = $("#cmd"), send = $("#send");
 const PAUSE = "M8 5v14M16 5v14", PLAY = "M7 5l12 7-12 7z", STOP = "M6 6h12v12H6z";
-stopBtn.innerHTML = icon(STOP, 14, 2.4);
-let paused = null;
+stopBtn.innerHTML = icon(STOP, 16, 2.4);
+send.innerHTML = icon("M7 11l5-5 5 5M12 6v12", 15, 2.2) + "Send";
+let paused = null, shownAnswer = "";
 
 function render(u) {
   const s = u.session || { state: "off" };
@@ -59,9 +90,14 @@ function render(u) {
   stateEl.textContent = s.state === "paused" ? "Paused" : working ? "Working" : s.speaking ? "Hearing you" : "Listening";
   heard.textContent = s.error || (working ? u.utterance : s.heard) || "";
   heard.title = heard.textContent;
+  // Pin the latest answer so an info reply ("Your GitHub username is …") stays readable.
+  if ((u.phase === "done" || u.phase === "error") && u.message && u.message !== shownAnswer) {
+    shownAnswer = u.message;
+    answer.innerHTML = '<span class="lead">' + (u.phase === "error" ? "Problem" : "Done") + "</span>" + esc(u.message);
+  }
   if (paused !== (s.state === "paused")) {
     paused = s.state === "paused";
-    pauseBtn.innerHTML = icon(paused ? PLAY : PAUSE, 14, 2.4);
+    pauseBtn.innerHTML = icon(paused ? PLAY : PAUSE, 16, 2.4);
     pauseBtn.title = paused ? "Keep listening" : "Pause listening (the conversation is kept)";
     pauseBtn.setAttribute("aria-label", paused ? "Keep listening" : "Pause listening");
   }
@@ -69,6 +105,14 @@ function render(u) {
 
 pauseBtn.addEventListener("click", () => api("/api/session", { action: paused ? "resume" : "pause" }).catch(() => {}));
 stopBtn.addEventListener("click", () => api("/api/session", { action: "stop" }).catch(() => {}));
+
+form.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const text = cmd.value.trim();
+  if (!text) return;
+  send.disabled = true;
+  try { await api("/api/say", { text }); cmd.value = ""; } catch (_) {} finally { send.disabled = false; cmd.focus(); }
+});
 
 poll(async () => { try { render(await api("/api/ui")); } catch (e) { /* the shell hides us */ } }, 200);
 </script>

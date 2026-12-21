@@ -365,11 +365,12 @@ class MacHands(MemoryToolsMixin):
         return f"Opened {urlparse(u).hostname}" + (f" in {b}" if b else "")
 
     def web_search(self, query: str, browser: str = "", open_top: bool = False) -> str:
-        if open_top:  # DuckDuckGo's "!ducky" goes straight to the top result: any site or web game, no list
-            self._open_in_browser("https://duckduckgo.com/?q=" + quote_plus("!ducky " + query), browser)
-            return f"Opened the top web result for {query}"
-        self._open_in_browser(self.cfg.get("search_url", "https://duckduckgo.com/?q=") + quote_plus(query), browser)
-        return f"Searched the web for {query}"
+        base = self.cfg.get("search_url", "https://www.google.com/search?q=")
+        self._open_in_browser(base + quote_plus(query), browser)
+        # Google has no reliable "I'm feeling lucky", so open_top opens the results page too; the
+        # named site or web game is the top hit, one click away.
+        return (f"Opened Google results for {query}; the top hit is what you want"
+                if open_top else f"Searched the web for {query}")
 
     # ---------------------------------------------------------------- sound
 
