@@ -226,7 +226,7 @@ section { position: relative; }
   color: var(--text-faint);
 }
 
-.hero__stage { margin-top: 56px; }
+.hero__stage { margin-top: 68px; }
 
 /* ---------- Device mockup (shared) ---------- */
 
@@ -396,7 +396,7 @@ section { position: relative; }
 .demos {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
-  gap: 22px;
+  gap: 26px;
 }
 @media (max-width: 880px) { .demos { grid-template-columns: 1fr; } }
 
@@ -404,7 +404,7 @@ section { position: relative; }
   background: linear-gradient(180deg, var(--panel), #0d1016);
   border: 1px solid var(--line);
   border-radius: var(--radius);
-  padding: 20px;
+  padding: 22px;
   overflow: hidden;
 }
 .demo__cmd {
@@ -419,13 +419,13 @@ section { position: relative; }
 .demo__stage {
   margin-top: 16px;
   position: relative;
-  min-height: 200px;
+  min-height: 216px;
   border: 1px solid var(--line);
   border-radius: 12px;
   background:
     radial-gradient(120% 120% at 50% 0%, rgba(255,255,255,0.03), transparent 70%),
     #0a0c11;
-  padding: 16px;
+  padding: 18px;
   overflow: hidden;
 }
 
