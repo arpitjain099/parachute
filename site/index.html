@@ -63,97 +63,15 @@
       </div>
       <span class="hw-badge">
         <span class="hw-badge-pulse"></span>
-        Airplane mode - on-device
+        Airplane mode, on-device
       </span>
     </div>
 
     <div class="hw-stage">
-      <div class="hw-window" role="img" aria-label="Parachute replying to an email inside Mail, fully on-device">
-        <div class="hw-titlebar">
-          <span class="hw-lights">
-            <span class="hw-light hw-light-r"></span>
-            <span class="hw-light hw-light-y"></span>
-            <span class="hw-light hw-light-g"></span>
-          </span>
-          <span class="hw-winlabel">Mail</span>
-        </div>
-        <div class="hw-mailbody">
-          <div class="hw-mail-meta">
-            <div class="hw-avatar">SL</div>
-            <div class="hw-mail-headlines">
-              <div class="hw-from">Sarah Lin <span class="hw-email">&lt;sarah@example.com&gt;</span></div>
-              <div class="hw-subject">Your next session</div>
-            </div>
-          </div>
-          <div class="hw-mail-text">
-            <p>Hi, just confirming we are still on for this morning. Let me know if the timing still works for you.</p>
-          </div>
-          <div class="hw-reply">
-            <div class="hw-reply-label">Reply</div>
-            <div class="hw-reply-box">
-              <span class="hw-typed">Running late, be there by 10.</span><span class="hw-caret"></span>
-            </div>
-            <div class="hw-reply-foot">
-              <button class="hw-send">Send</button>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div class="hw-app" aria-hidden="true">
-        <div class="hw-orb-bar">
-          <span class="hw-orb">
-            <span class="hw-orb-hearing"></span>
-            <span class="hw-orb-working"></span>
-          </span>
-          <span class="hw-orb-main">
-            <span class="hw-orb-state">
-              <span class="hw-state hw-state-hear">Hearing you</span>
-              <span class="hw-state hw-state-work">Working</span>
-              <span class="hw-state hw-state-listen">Listening</span>
-            </span>
-            <span class="hw-heard">reply to Sarah</span>
-          </span>
-        </div>
-
-        <div class="hw-stack">
-          <div class="hw-confirm">
-            <div class="hw-confirm-top">
-              <span class="hw-chip">Needs your OK</span>
-              <span class="hw-autocancel">Cancels by itself in <span class="hw-cd"><span class="hw-cd-3">3</span><span class="hw-cd-2">2</span><span class="hw-cd-1">1</span></span> s</span>
-            </div>
-            <div class="hw-confirm-title">Send this reply to Sarah?</div>
-            <p class="hw-confirm-summary">Running late, be there by 10.</p>
-            <div class="hw-confirm-actions">
-              <button class="hw-cf-btn hw-cf-cancel" type="button">Cancel</button>
-              <button class="hw-cf-btn hw-cf-send" type="button">Send</button>
-            </div>
-          </div>
-
-          <div class="hw-pill">
-            <span class="hw-pill-check">
-              <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3 8.5 6.5 12 13 4"/></svg>
-            </span>
-            <span class="hw-pill-label">Sent</span>
-            <span class="hw-pill-tail">On device</span>
-          </div>
-        </div>
-      </div>
-
-      <div class="hw-cursor" aria-hidden="true">
-        <svg viewBox="0 0 24 24"><path d="M4 2 4 20 9 15 12 22 15 20.5 12 14 19 14Z"/></svg>
-        <span class="hw-ripple"></span>
-      </div>
-
-      <div class="hw-caption" aria-hidden="true">
-        <span class="hw-mic">
-          <svg viewBox="0 0 24 24"><path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3Z" fill="currentColor"/><path d="M6 11a6 6 0 0 0 12 0M12 17v4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
-        </span>
-        <span class="hw-caption-text">Reply to Sarah. Running late, be there by 10.</span>
-        <span class="hw-eq">
-          <i></i><i></i><i></i><i></i><i></i>
-        </span>
-      </div>
+      <figure class="hw-shot hw-shot-hero">
+        <img src="assets/usecases/cv-gmail.png" width="1000" height="640" decoding="async"
+             alt="Parachute drafting an email reply inside Gmail, with its voice pill showing on screen, all running on-device" />
+      </figure>
     </div>
   </div>
 </section>
@@ -231,209 +149,141 @@
     <p class="uc-sub">Parachute listens, sees your screen, and gets it done. All of it runs on your Mac, nothing leaves the device.</p>
   </header>
 
-  <div class="uc-grid">
+  <div class="uc-gallery" id="ucGallery">
+    <div class="uc-list" role="tablist" aria-label="Things you can ask Parachute to do">
+      <button class="uc-row is-active" type="button" role="tab" aria-selected="true" tabindex="0" data-i="0">
+        <span class="uc-row-cmd">"Reply to Sarah: running late, be there by 10"</span>
+        <span class="uc-row-cap">Drafts the reply in Gmail. You press Send.</span>
+      </button>
+      <button class="uc-row" type="button" role="tab" aria-selected="false" tabindex="-1" data-i="1">
+        <span class="uc-row-cmd">"Find a sourdough tutorial"</span>
+        <span class="uc-row-cap">Searches YouTube and opens it.</span>
+      </button>
+      <button class="uc-row" type="button" role="tab" aria-selected="false" tabindex="-1" data-i="2">
+        <span class="uc-row-cmd">"Open the crossword"</span>
+        <span class="uc-row-cap">Opens it in your browser.</span>
+      </button>
+      <button class="uc-row" type="button" role="tab" aria-selected="false" tabindex="-1" data-i="3">
+        <span class="uc-row-cmd">"What's the weather in Tokyo?"</span>
+        <span class="uc-row-cap">Searches the web for the answer.</span>
+      </button>
+      <button class="uc-row" type="button" role="tab" aria-selected="false" tabindex="-1" data-i="4">
+        <span class="uc-row-cmd">"Find a coffee shop nearby"</span>
+        <span class="uc-row-cap">Looks it up on Maps.</span>
+      </button>
+      <button class="uc-row" type="button" role="tab" aria-selected="false" tabindex="-1" data-i="5">
+        <span class="uc-row-cmd">"Set a reminder to leave at 6pm"</span>
+        <span class="uc-row-cap">Adds it to Apple Reminders.</span>
+      </button>
+      <button class="uc-row" type="button" role="tab" aria-selected="false" tabindex="-1" data-i="6">
+        <span class="uc-row-cmd">"Add lunch with Mia to Friday"</span>
+        <span class="uc-row-cap">Adds it to Apple Calendar.</span>
+      </button>
+      <button class="uc-row" type="button" role="tab" aria-selected="false" tabindex="-1" data-i="7">
+        <span class="uc-row-cmd">"Write Maya a thank-you note"</span>
+        <span class="uc-row-cap">Opens Notes and types it.</span>
+      </button>
+      <button class="uc-row" type="button" role="tab" aria-selected="false" tabindex="-1" data-i="8">
+        <span class="uc-row-cmd">"Move the old screenshots to the Trash"</span>
+        <span class="uc-row-cap">Moves them to the Trash. Asks first.</span>
+      </button>
+      <button class="uc-row" type="button" role="tab" aria-selected="false" tabindex="-1" data-i="9">
+        <span class="uc-row-cmd">"Find my tax PDF"</span>
+        <span class="uc-row-cap">Finds it with Spotlight.</span>
+      </button>
+      <button class="uc-row" type="button" role="tab" aria-selected="false" tabindex="-1" data-i="10">
+        <span class="uc-row-cmd">"Turn the volume to 30%"</span>
+        <span class="uc-row-cap">Sets the Mac volume.</span>
+      </button>
+      <button class="uc-row" type="button" role="tab" aria-selected="false" tabindex="-1" data-i="11">
+        <span class="uc-row-cmd">"Play something to focus to"</span>
+        <span class="uc-row-cap">Plays in Music.</span>
+      </button>
+      <button class="uc-row" type="button" role="tab" aria-selected="false" tabindex="-1" data-i="12">
+        <span class="uc-row-cmd">"Look up Mia's number"</span>
+        <span class="uc-row-cap">Reads it from Contacts.</span>
+      </button>
+      <button class="uc-row" type="button" role="tab" aria-selected="false" tabindex="-1" data-i="13">
+        <span class="uc-row-cmd">"Tell Mia I'm on my way"</span>
+        <span class="uc-row-cap">Sends it in Messages.</span>
+      </button>
+    </div>
 
-    <!-- 1. open Slack -->
-    <article class="uc-card uc-c1">
-      <span class="uc-tag">YOU SAY</span>
-      <p class="uc-cmd">"open Slack"</p>
-      <div class="uc-mock uc-m1">
-        <div class="uc-win">
-          <div class="uc-win-bar"><i></i><i></i><i></i></div>
-          <div class="uc-win-body">
-            <span class="uc-line uc-w70"></span>
-            <span class="uc-line uc-w90"></span>
-            <span class="uc-line uc-w50"></span>
-          </div>
+    <div class="uc-stage">
+      <figure class="uc-shot">
+        <div class="uc-shot-frame">
+          <img class="uc-img is-active" src="assets/usecases/cv-gmail.png" width="1000" height="640" loading="eager" decoding="async" alt="Gmail showing a drafted reply to Sarah, with the Parachute voice pill on screen" />
+          <img class="uc-img" src="assets/usecases/cv-youtube.png" width="1000" height="640" loading="lazy" decoding="async" alt="YouTube search results for a sourdough tutorial" />
+          <img class="uc-img" src="assets/usecases/cv-browser-site.png" width="1000" height="640" loading="lazy" decoding="async" alt="A crossword puzzle open in the browser" />
+          <img class="uc-img" src="assets/usecases/cv-search.png" width="1000" height="640" loading="lazy" decoding="async" alt="A web search answering the weather in Tokyo" />
+          <img class="uc-img" src="assets/usecases/cv-maps.png" width="1000" height="640" loading="lazy" decoding="async" alt="A nearby coffee shop found on Maps" />
+          <img class="uc-img" src="assets/usecases/cv-reminders.png" width="1000" height="640" loading="lazy" decoding="async" alt="A 6pm reminder added in Apple Reminders" />
+          <img class="uc-img" src="assets/usecases/cv-calendar.png" width="1000" height="640" loading="lazy" decoding="async" alt="Lunch with Mia added to Friday in Apple Calendar" />
+          <img class="uc-img" src="assets/usecases/cv-notes.png" width="1000" height="640" loading="lazy" decoding="async" alt="A thank-you note to Maya typed in Notes" />
+          <img class="uc-img" src="assets/usecases/cv-finder.png" width="1000" height="640" loading="lazy" decoding="async" alt="Old screenshots selected in Finder, ready to move to the Trash" />
+          <img class="uc-img" src="assets/usecases/cv-spotlight.png" width="1000" height="640" loading="lazy" decoding="async" alt="A tax PDF found with Spotlight" />
+          <img class="uc-img" src="assets/usecases/cv-volume.png" width="1000" height="640" loading="lazy" decoding="async" alt="The Mac volume set to thirty percent" />
+          <img class="uc-img" src="assets/usecases/cv-music.png" width="1000" height="640" loading="lazy" decoding="async" alt="A focus playlist playing in Music" />
+          <img class="uc-img" src="assets/usecases/cv-contacts.png" width="1000" height="640" loading="lazy" decoding="async" alt="Mia's number shown in Contacts" />
+          <img class="uc-img" src="assets/usecases/cv-messages.png" width="1000" height="640" loading="lazy" decoding="async" alt="A message to Mia saying on my way, in Messages" />
         </div>
-        <div class="uc-dock">
-          <span class="uc-dock-icon"></span>
-        </div>
-      </div>
-      <p class="uc-cap">Opens the Slack app.</p>
-    </article>
-
-    <!-- 2. email Sarah -->
-    <article class="uc-card uc-c2">
-      <span class="uc-tag">YOU SAY</span>
-      <p class="uc-cmd">"email Sarah I'm running late"</p>
-      <div class="uc-mock uc-m2">
-        <div class="uc-row uc-field-to"><span class="uc-key">To</span><span class="uc-val uc-fill-to">Sarah</span></div>
-        <div class="uc-row uc-field-sub"><span class="uc-key">Subject</span><span class="uc-val uc-fill-sub">Running late</span></div>
-        <p class="uc-body-type">Hi Sarah, running about ten minutes behind. Be there soon.</p>
-        <button class="uc-send">Send</button>
-      </div>
-      <p class="uc-cap">Opens a Gmail draft. You press Send.</p>
-    </article>
-
-    <!-- 3. tip math -->
-    <article class="uc-card uc-c3">
-      <span class="uc-tag">YOU SAY</span>
-      <p class="uc-cmd">"turn the volume to 30%"</p>
-      <div class="uc-mock uc-m3">
-        <div class="uc-calc">
-          <span class="uc-calc-label">Volume</span>
-          <div class="uc-count">
-            <div class="uc-count-track">
-              <span>10%</span>
-              <span>18%</span>
-              <span>24%</span>
-              <span>28%</span>
-              <span>30%</span>
-            </div>
-          </div>
-        </div>
-      </div>
-      <p class="uc-cap">Sets the Mac volume.</p>
-    </article>
-
-    <!-- 4. trash screenshots -->
-    <article class="uc-card uc-c4">
-      <span class="uc-tag">YOU SAY</span>
-      <p class="uc-cmd">"move old screenshots to Trash"</p>
-      <div class="uc-mock uc-m4">
-        <div class="uc-confirm">Move 3 items?</div>
-        <div class="uc-files">
-          <span class="uc-file uc-f-a"></span>
-          <span class="uc-file uc-f-b"></span>
-          <span class="uc-file uc-f-c"></span>
-        </div>
-        <div class="uc-trash">
-          <span class="uc-trash-lid"></span>
-          <span class="uc-trash-can"></span>
-        </div>
-      </div>
-      <p class="uc-cap">Moves them to the Trash. Asks first, never deletes.</p>
-    </article>
-
-    <!-- 5. reminder -->
-    <article class="uc-card uc-c5">
-      <span class="uc-tag">YOU SAY</span>
-      <p class="uc-cmd">"set a reminder for 6pm"</p>
-      <div class="uc-mock uc-m5">
-        <div class="uc-remind">
-          <span class="uc-box"></span>
-          <span class="uc-remind-text">Leave for the station</span>
-          <span class="uc-time">6:00 PM</span>
-        </div>
-      </div>
-      <p class="uc-cap">Adds it to Apple Reminders.</p>
-    </article>
-
-    <!-- 6. find PDF -->
-    <article class="uc-card uc-c6">
-      <span class="uc-tag">YOU SAY</span>
-      <p class="uc-cmd">"find my tax PDF"</p>
-      <div class="uc-mock uc-m6">
-        <div class="uc-search"><span class="uc-search-icon"></span><span class="uc-query">tax</span><span class="uc-caret"></span></div>
-        <div class="uc-results">
-          <div class="uc-res uc-r1"><span class="uc-doc"></span>taxes_2024.pdf</div>
-          <div class="uc-res uc-r2"><span class="uc-doc"></span>w2_summary.pdf</div>
-          <div class="uc-res uc-r3"><span class="uc-doc"></span>receipts_q4.pdf</div>
-        </div>
-      </div>
-      <p class="uc-cap">Finds it with Spotlight.</p>
-    </article>
-
-    <!-- 7. crossword browser -->
-    <article class="uc-card uc-c7">
-      <span class="uc-tag">YOU SAY</span>
-      <p class="uc-cmd">"open the NYT crossword"</p>
-      <div class="uc-mock uc-m7">
-        <div class="uc-browser">
-          <div class="uc-browser-bar"><i></i><i></i><i></i><span class="uc-url">nytimes.com/crosswords</span></div>
-          <div class="uc-loadbar"><span class="uc-loadfill"></span></div>
-          <div class="uc-browser-body uc-grid-mini">
-            <s></s><s></s><s></s><s></s>
-            <s></s><s></s><s></s><s></s>
-            <s></s><s></s><s></s><s></s>
-          </div>
-        </div>
-      </div>
-      <p class="uc-cap">Opens it in your browser.</p>
-    </article>
-
-    <!-- 8. play calm -->
-    <article class="uc-card uc-c8">
-      <span class="uc-tag">YOU SAY</span>
-      <p class="uc-cmd">"play my music"</p>
-      <div class="uc-mock uc-m8">
-        <div class="uc-eq">
-          <i></i><i></i><i></i><i></i><i></i><i></i><i></i>
-        </div>
-        <div class="uc-now">
-          <span class="uc-now-dot"></span>
-          <span class="uc-now-text">Now playing</span>
-        </div>
-        <div class="uc-progress"><span class="uc-progress-fill"></span></div>
-      </div>
-      <p class="uc-cap">Controls Music or Spotify.</p>
-    </article>
-
-    <!-- 9. thank-you note -->
-    <article class="uc-card uc-c9">
-      <span class="uc-tag">YOU SAY</span>
-      <p class="uc-cmd">"open Notes and write a thank-you note"</p>
-      <div class="uc-mock uc-m9">
-        <div class="uc-note">
-          <span class="uc-ntitle">Notes</span>
-          <p class="uc-nt uc-nt1">Dear Maya,</p>
-          <p class="uc-nt uc-nt2">Thank you for the thoughtful gift and</p>
-          <p class="uc-nt uc-nt3">for making the trip out. It meant a lot.</p>
-          <p class="uc-nt uc-nt4">Warmly, Arpit<span class="uc-ncaret"></span></p>
-        </div>
-      </div>
-      <p class="uc-cap">Opens Notes and types it.</p>
-    </article>
-
-    <!-- 10. summarize -->
-    <article class="uc-card uc-c10">
-      <span class="uc-tag">YOU SAY</span>
-      <p class="uc-cmd">"what's due today?"</p>
-      <div class="uc-mock uc-m10">
-        <div class="uc-long">
-          <span></span><span></span><span></span><span></span><span></span><span></span>
-        </div>
-        <ul class="uc-bullets">
-          <li class="uc-b1">Call the dentist</li>
-          <li class="uc-b2">Pay the invoice</li>
-          <li class="uc-b3">Pick up milk</li>
-        </ul>
-      </div>
-      <p class="uc-cap">Reads your Apple Reminders.</p>
-    </article>
-
-    <!-- 11. calendar -->
-    <article class="uc-card uc-c11">
-      <span class="uc-tag">YOU SAY</span>
-      <p class="uc-cmd">"add lunch with Mia to Friday"</p>
-      <div class="uc-mock uc-m11">
-        <div class="uc-cal">
-          <div class="uc-cal-head"><span>M</span><span>T</span><span>W</span><span>T</span><span>F</span></div>
-          <div class="uc-cal-cols">
-            <span class="uc-col"></span><span class="uc-col"></span><span class="uc-col"></span><span class="uc-col"></span>
-            <span class="uc-col uc-col-fri"><span class="uc-event">Lunch, Mia</span></span>
-          </div>
-        </div>
-      </div>
-      <p class="uc-cap">Adds it to Apple Calendar.</p>
-    </article>
-
-    <!-- 12. to-do list -->
-    <article class="uc-card uc-c12">
-      <span class="uc-tag">YOU SAY</span>
-      <p class="uc-cmd">"add milk, the bank, and the dentist to my reminders"</p>
-      <div class="uc-mock uc-m12">
-        <div class="uc-todo uc-t1"><span class="uc-tbox"></span><span class="uc-ttext">Buy milk</span></div>
-        <div class="uc-todo uc-t2"><span class="uc-tbox"></span><span class="uc-ttext">Call the bank</span></div>
-        <div class="uc-todo uc-t3"><span class="uc-tbox"></span><span class="uc-ttext">Book the dentist</span></div>
-        <div class="uc-todo uc-t4"><span class="uc-tbox"></span><span class="uc-ttext">Email Sam</span></div>
-      </div>
-      <p class="uc-cap">Adds them to Apple Reminders.</p>
-    </article>
-
+        <figcaption class="uc-shot-cap" id="ucCap">Drafts the reply in Gmail. You press Send.</figcaption>
+      </figure>
+    </div>
   </div>
-  <p class="uc-foot">Illustration of a real workflow. Speed varies on-device.</p>
+
+  <p class="uc-foot">Examples use made-up names and data. Speed varies on-device.</p>
+
+  <script>
+  (function () {
+    var root = document.getElementById("ucGallery");
+    if (!root) return;
+    var rows = Array.prototype.slice.call(root.querySelectorAll(".uc-row"));
+    var imgs = Array.prototype.slice.call(root.querySelectorAll(".uc-img"));
+    var cap = document.getElementById("ucCap");
+    var reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    var timer = null, stopped = false, current = 0;
+
+    function show(i, focus) {
+      current = i;
+      rows.forEach(function (r, n) {
+        var on = n === i;
+        r.classList.toggle("is-active", on);
+        r.setAttribute("aria-selected", on ? "true" : "false");
+        r.tabIndex = on ? 0 : -1;
+        if (on && focus) r.focus();
+      });
+      imgs.forEach(function (im, n) { im.classList.toggle("is-active", n === i); });
+      var c = rows[i].querySelector(".uc-row-cap");
+      if (cap && c) cap.textContent = c.textContent;
+    }
+
+    function stop() {
+      stopped = true;
+      if (timer) { clearInterval(timer); timer = null; }
+    }
+
+    rows.forEach(function (r, i) {
+      r.addEventListener("click", function () { stop(); show(i, false); });
+      r.addEventListener("keydown", function (e) {
+        var k = e.key, next = null;
+        if (k === "ArrowDown" || k === "ArrowRight") next = (i + 1) % rows.length;
+        else if (k === "ArrowUp" || k === "ArrowLeft") next = (i - 1 + rows.length) % rows.length;
+        else if (k === "Home") next = 0;
+        else if (k === "End") next = rows.length - 1;
+        if (next !== null) { e.preventDefault(); stop(); show(next, true); }
+      });
+    });
+    root.querySelector(".uc-list").addEventListener("mouseenter", stop);
+
+    if (!reduce) {
+      timer = setInterval(function () {
+        if (stopped) return;
+        show((current + 1) % rows.length, false);
+      }, 3500);
+    }
+  })();
+  </script>
 </section>
 
 <!-- OFFLINE + PRIVACY + STATS -->
