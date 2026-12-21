@@ -2140,16 +2140,10 @@ section { position: relative; }
   flex-direction: column;
   gap: 9px;
 }
-.uc-nline {
-  height: 7px;
-  border-radius: 4px;
-  background: var(--line-strong);
-  width: 100%;
-}
-.uc-nl1 { width: 85%; }
-.uc-nl2 { width: 95%; }
-.uc-nl3 { width: 70%; }
-.uc-nl4 { width: 45%; }
+.uc-note { text-align: left; }
+.uc-ntitle { font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: var(--text-faint); margin-bottom: 2px; }
+.uc-nt { font-size: 11px; line-height: 1.5; color: var(--text); margin: 0; }
+.uc-ncaret { display: inline-block; width: 1px; height: 1em; background: var(--mint); margin-left: 2px; vertical-align: -2px; }
 
 /* ============================================================= */
 /* Card 10: summarize - long lines collapse into 3 bullets        */
@@ -2409,15 +2403,20 @@ section { position: relative; }
   }
 
   /* ---- Card 9 ---- */
-  .uc-c9 .uc-nline { overflow: hidden; }
-  .uc-c9 .uc-nl1 { animation: uc-type-line 6s steps(20, end) .2s infinite; }
-  .uc-c9 .uc-nl2 { animation: uc-type-line 6s steps(20, end) 1.1s infinite; }
-  .uc-c9 .uc-nl3 { animation: uc-type-line 6s steps(20, end) 2.0s infinite; }
-  .uc-c9 .uc-nl4 { animation: uc-type-line 6s steps(20, end) 2.9s infinite; }
-  @keyframes uc-type-line {
-    0%, 4% { max-width: 0; }
-    40%, 94% { max-width: 100%; }
-    99%, 100% { max-width: 0; }
+  .uc-c9 .uc-nt { opacity: 0; animation: uc-note-in 6s var(--ease) infinite; }
+  .uc-c9 .uc-nt1 { animation-delay: .3s; }
+  .uc-c9 .uc-nt2 { animation-delay: 1.2s; }
+  .uc-c9 .uc-nt3 { animation-delay: 2.1s; }
+  .uc-c9 .uc-nt4 { animation-delay: 3.0s; }
+  .uc-c9 .uc-ncaret { animation: uc-caret-blink 1s steps(1, end) infinite; }
+  @keyframes uc-note-in {
+    0%, 3% { opacity: 0; transform: translateY(5px); }
+    12%, 93% { opacity: 1; transform: none; }
+    99%, 100% { opacity: 0; }
+  }
+  @keyframes uc-caret-blink {
+    0%, 50% { opacity: 1; }
+    50.01%, 100% { opacity: 0; }
   }
 
   /* ---- Card 10 ---- */
@@ -3203,4 +3202,14 @@ section { position: relative; }
 
 @media (max-width: 720px) {
   .sx-stats-grid { grid-template-columns: 1fr; }
+}
+
+/* use-case mechanism captions */
+.uc-cap {
+  margin: 12px 2px 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--text-faint);
 }
