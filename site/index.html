@@ -198,7 +198,7 @@
         <span class="uc-row-cap">Opens Notes and types it.</span>
       </button>
       <button class="uc-row" type="button" role="tab" aria-selected="false" tabindex="-1" data-i="8">
-        <span class="uc-row-cmd">"Move the old screenshots to the Trash"</span>
+        <span class="uc-row-cmd">"Move screenshots older than 3 months to the Trash"</span>
         <span class="uc-row-cap">Moves them to the Trash. Asks first.</span>
       </button>
       <button class="uc-row" type="button" role="tab" aria-selected="false" tabindex="-1" data-i="9">
@@ -307,7 +307,10 @@
       <div class="sx-toggle" role="img" aria-label="Wi-Fi switched off">
         <span class="sx-toggle-label">Wi-Fi</span>
         <span class="sx-toggle-switch"><span class="sx-toggle-knob"></span></span>
-        <span class="sx-toggle-state">OFF</span>
+        <span class="sx-toggle-state" aria-hidden="true">
+          <span class="sx-state-on">ON</span>
+          <span class="sx-state-off">OFF</span>
+        </span>
       </div>
       <div class="sx-flightpath" aria-hidden="true">
         <span class="sx-plane"></span>

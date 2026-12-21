@@ -1651,31 +1651,35 @@ section { position: relative; }
 .sx-toggle-label { font-weight: 600; }
 .sx-toggle-switch {
   position: relative;
-  width: 46px;
-  height: 26px;
+  width: 56px;
+  height: 32px;
   border-radius: 999px;
-  background: var(--mint);
-  transition: background .5s var(--ease);
+  /* default / no-JS / reduced-motion resting state is OFF (gray) */
+  background: var(--panel-2);
+  border: 1px solid var(--line-strong);
+  transition: background .5s var(--ease), border-color .5s var(--ease);
 }
 .sx-toggle-knob {
   position: absolute;
   top: 3px;
   left: 3px;
-  width: 20px;
-  height: 20px;
+  width: 26px;
+  height: 26px;
   border-radius: 50%;
   background: var(--bg);
+  box-shadow: 0 1px 3px rgba(0,0,0,.45);
   transition: left .5s var(--ease);
 }
 .sx-toggle-state {
+  display: inline-grid;
   font-family: var(--mono);
-  font-size: 12px;
-  color: var(--text-faint);
+  font-size: 13px;
+  font-weight: 700;
   letter-spacing: .08em;
 }
-/* final OFF state (reduced motion and JS-free fallback) */
-.sx-toggle-switch { background: var(--panel-2); border: 1px solid var(--line-strong); }
-.sx-toggle-knob { left: 3px; }
+.sx-toggle-state > span { grid-area: 1 / 1; }
+.sx-state-on  { color: #0A84FF; opacity: 0; }
+.sx-state-off { color: var(--text-faint); opacity: 1; }
 
 .sx-flightpath {
   position: relative;
@@ -1738,11 +1742,18 @@ section { position: relative; }
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  /* Plays once when the section scrolls in, then holds the OFF state. */
   .sx-offline.sx-in .sx-toggle-switch {
-    animation: sx-switchoff 2.6s var(--ease) infinite;
+    animation: sx-switchoff 1.6s var(--ease) forwards;
   }
   .sx-offline.sx-in .sx-toggle-knob {
-    animation: sx-knobslide 2.6s var(--ease) infinite;
+    animation: sx-knobslide 1.6s var(--ease) forwards;
+  }
+  .sx-offline.sx-in .sx-state-on {
+    animation: sx-state-on 1.6s var(--ease) forwards;
+  }
+  .sx-offline.sx-in .sx-state-off {
+    animation: sx-state-off 1.6s var(--ease) forwards;
   }
   .sx-plane {
     animation: sx-fly 3.4s linear infinite;
@@ -1755,13 +1766,22 @@ section { position: relative; }
   .sx-task:nth-child(3) .sx-check::after { animation-delay: -.6s; }
   .sx-task:nth-child(4) .sx-check::after { animation-delay: 0s; }
 }
+/* ON (macOS blue, knob right) for the first ~0.8s, then a hard flip to OFF (gray). */
 @keyframes sx-switchoff {
-  0%, 18%   { background: var(--mint); border-color: transparent; }
-  34%, 100% { background: var(--panel-2); border-color: var(--line-strong); }
+  0%, 45%   { background: #0A84FF; border-color: transparent; }
+  60%, 100% { background: var(--panel-2); border-color: var(--line-strong); }
 }
 @keyframes sx-knobslide {
-  0%, 18%   { left: 23px; }
-  34%, 100% { left: 3px; }
+  0%, 45%   { left: 27px; }
+  60%, 100% { left: 3px; }
+}
+@keyframes sx-state-on {
+  0%, 45%   { opacity: 1; }
+  60%, 100% { opacity: 0; }
+}
+@keyframes sx-state-off {
+  0%, 45%   { opacity: 0; }
+  60%, 100% { opacity: 1; }
 }
 @keyframes sx-fly {
   0%   { left: 0; opacity: 0; }
