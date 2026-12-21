@@ -100,49 +100,44 @@
         </div>
       </div>
 
-      <div class="hw-widget" aria-hidden="true">
-        <div class="hw-widget-head">
-          <span class="hw-chute">
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-              <path d="M2 10a10 10 0 0 1 20 0Z" fill="none" stroke="currentColor" stroke-width="1.4"/>
-              <path d="M2 10 12 21 22 10M8.5 10 12 21M15.5 10 12 21" fill="none" stroke="currentColor" stroke-width="1.1"/>
-            </svg>
+      <div class="hw-app" aria-hidden="true">
+        <div class="hw-orb-bar">
+          <span class="hw-orb">
+            <span class="hw-orb-hearing"></span>
+            <span class="hw-orb-working"></span>
           </span>
-          <span class="hw-chute-name">Parachute</span>
+          <span class="hw-orb-main">
+            <span class="hw-orb-state">
+              <span class="hw-state hw-state-hear">Hearing you</span>
+              <span class="hw-state hw-state-work">Working</span>
+              <span class="hw-state hw-state-listen">Listening</span>
+            </span>
+            <span class="hw-heard">reply to Sarah</span>
+          </span>
         </div>
-        <div class="hw-command">reply to Sarah</div>
-        <ul class="hw-checklist">
-          <li class="hw-step hw-step-1">
-            <span class="hw-check"><svg viewBox="0 0 16 16"><path d="M3 8.5 6.5 12 13 4"/></svg></span>
-            <span class="hw-step-label">Heard "reply to Sarah"</span>
-            <span class="hw-step-time">0.9s</span>
-          </li>
-          <li class="hw-step hw-step-2">
-            <span class="hw-check"><svg viewBox="0 0 16 16"><path d="M3 8.5 6.5 12 13 4"/></svg></span>
-            <span class="hw-step-label">Opened Mail</span>
-            <span class="hw-step-time">0.6s</span>
-          </li>
-          <li class="hw-step hw-step-3">
-            <span class="hw-check"><svg viewBox="0 0 16 16"><path d="M3 8.5 6.5 12 13 4"/></svg></span>
-            <span class="hw-step-label">Clicked Reply</span>
-            <span class="hw-step-time">0.4s</span>
-          </li>
-          <li class="hw-step hw-step-4">
-            <span class="hw-check"><svg viewBox="0 0 16 16"><path d="M3 8.5 6.5 12 13 4"/></svg></span>
-            <span class="hw-step-label">Typed the reply</span>
-            <span class="hw-step-time">1.3s</span>
-          </li>
-          <li class="hw-step hw-step-5">
-            <span class="hw-check"><svg viewBox="0 0 16 16"><path d="M3 8.5 6.5 12 13 4"/></svg></span>
-            <span class="hw-step-label">Press Send</span>
-            <span class="hw-step-time hw-countdown">in 3s</span>
-          </li>
-          <li class="hw-step hw-step-6">
-            <span class="hw-check"><svg viewBox="0 0 16 16"><path d="M3 8.5 6.5 12 13 4"/></svg></span>
-            <span class="hw-step-label">Sent</span>
-            <span class="hw-step-time">done</span>
-          </li>
-        </ul>
+
+        <div class="hw-stack">
+          <div class="hw-confirm">
+            <div class="hw-confirm-top">
+              <span class="hw-chip">Needs your OK</span>
+              <span class="hw-autocancel">Cancels by itself in <span class="hw-cd"><span class="hw-cd-3">3</span><span class="hw-cd-2">2</span><span class="hw-cd-1">1</span></span> s</span>
+            </div>
+            <div class="hw-confirm-title">Send this reply to Sarah?</div>
+            <p class="hw-confirm-summary">Running late, be there by 10.</p>
+            <div class="hw-confirm-actions">
+              <button class="hw-cf-btn hw-cf-cancel" type="button">Cancel</button>
+              <button class="hw-cf-btn hw-cf-send" type="button">Send</button>
+            </div>
+          </div>
+
+          <div class="hw-pill">
+            <span class="hw-pill-check">
+              <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3 8.5 6.5 12 13 4"/></svg>
+            </span>
+            <span class="hw-pill-label">Sent</span>
+            <span class="hw-pill-tail">On device</span>
+          </div>
+        </div>
       </div>
 
       <div class="hw-cursor" aria-hidden="true">

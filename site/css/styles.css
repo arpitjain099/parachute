@@ -1280,116 +1280,242 @@ section { position: relative; }
   cursor: pointer;
 }
 
-/* ---------- Parachute widget ---------- */
+/* ---------- Parachute app UI: orb bar, confirm card, result pill ----------
+   Faithful reproduction of the real app. Hardcoded hex values, no vars, so the
+   colors match the product exactly. Default (no-animation) state is the resting
+   end state (orb Listening, pill Sent, card hidden), which is also the
+   reduced-motion fallback. */
 
-.hw-widget {
+.hw-app {
   position: absolute;
-  top: 44px;
-  right: -6px;
-  width: 248px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius);
-  background: linear-gradient(180deg, rgba(23, 27, 36, .98), rgba(18, 21, 28, .98));
-  backdrop-filter: blur(6px);
-  box-shadow: 0 30px 70px -30px rgba(0, 0, 0, .85);
-  padding: 14px;
+  top: 40px;
+  right: -8px;
+  width: 276px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
   z-index: 3;
 }
 
-.hw-widget-head {
+/* 1) orb session bar */
+.hw-orb-bar {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding-bottom: 10px;
-  border-bottom: 1px solid var(--line);
-  margin-bottom: 11px;
+  gap: 11px;
+  background: #0C0D11;
+  border: 1px solid #2A2E37;
+  border-radius: 18px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, .5);
+  padding: 10px 12px;
 }
 
-.hw-chute {
-  width: 22px; height: 22px;
-  color: var(--mint);
-  display: inline-grid;
-  place-items: center;
-}
-.hw-chute svg { width: 20px; height: 20px; }
-
-.hw-chute-name {
-  font-size: 13.5px;
-  font-weight: 600;
-  letter-spacing: .01em;
-  color: var(--text);
+.hw-orb {
+  position: relative;
+  width: 24px;
+  height: 24px;
+  flex: 0 0 auto;
 }
 
-.hw-command {
-  font-family: var(--mono);
-  font-size: 12px;
-  color: var(--cyan);
-  background: var(--bg);
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  padding: 7px 10px;
-  margin-bottom: 12px;
+.hw-orb-hearing,
+.hw-orb-working {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
 }
-.hw-command::before { content: "\201C"; color: var(--text-faint); }
-.hw-command::after { content: "\201D"; color: var(--text-faint); }
 
-.hw-checklist {
-  list-style: none;
-  margin: 0;
-  padding: 0;
+.hw-orb-hearing {
+  background: radial-gradient(circle at 35% 30%, #A7F3DF, #6EE7C5 45%, #2C8F7A 100%);
+}
+
+.hw-orb-working {
+  background: conic-gradient(#6EE7C5, #9DB8FF, #6EE7C5);
+  opacity: 0;
+}
+
+.hw-orb-main {
   display: flex;
   flex-direction: column;
   gap: 2px;
+  min-width: 0;
 }
 
-.hw-step {
+.hw-orb-state {
   position: relative;
+  height: 17px;
+}
+
+.hw-state {
+  position: absolute;
+  left: 0;
+  top: 0;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 17px;
+  color: #E6E8EC;
+  white-space: nowrap;
+  opacity: 0;
+}
+.hw-state-listen { opacity: 1; } /* resting label */
+
+.hw-heard {
+  font-size: 13px;
+  color: #A6ADBB;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* confirm card and pill share one slot so nothing shifts when the card leaves */
+.hw-stack {
+  position: relative;
+  min-height: 186px;
+}
+
+/* 2) confirm card */
+.hw-confirm {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  background: #1C1F26;
+  border-radius: 14px;
+  padding: 20px;
+  box-shadow: 0 18px 44px rgba(0, 0, 0, .55);
+  opacity: 0;
+}
+
+.hw-confirm-top {
   display: flex;
   align-items: center;
-  gap: 9px;
-  padding: 7px 8px;
-  border-radius: 8px;
-  font-size: 12.5px;
-  color: var(--text-dim);
+  justify-content: space-between;
+  gap: 10px;
 }
 
-.hw-step-label { flex: 1 1 auto; min-width: 0; }
-
-.hw-step-time {
-  font-family: var(--mono);
-  font-size: 10.5px;
-  color: var(--text-faint);
+.hw-chip {
   flex: 0 0 auto;
+  font-size: 12px;
+  font-weight: 600;
+  color: #E8B339;
+  background: rgba(232, 179, 57, .14);
+  border: 1px solid #6b531f;
+  border-radius: 999px;
+  padding: 4px 10px;
+  white-space: nowrap;
 }
 
-.hw-check {
-  width: 17px;
-  height: 17px;
+.hw-autocancel {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 12px;
+  line-height: 1.3;
+  color: #8A92A1;
+  text-align: right;
+}
+
+.hw-cd {
+  position: relative;
+  display: inline-block;
+  width: 1ch;
+  height: 1em;
+  text-align: center;
+}
+.hw-cd span {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  opacity: 0;
+}
+.hw-cd-3 { opacity: 1; } /* resting value */
+
+.hw-confirm-title {
+  font-size: 21px;
+  line-height: 1.2;
+  font-weight: 600;
+  color: #E6E8EC;
+}
+
+.hw-confirm-summary {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.45;
+  color: #A6ADBB;
+}
+
+.hw-confirm-actions {
+  display: flex;
+  gap: 10px;
+}
+
+.hw-cf-btn {
+  flex: 1 1 0;
+  height: 44px;
+  border-radius: 12px;
+  font-size: 14px;
+  font-weight: 600;
+  font-family: var(--font);
+  cursor: pointer;
+}
+
+.hw-cf-cancel {
+  background: #232730;
+  color: #E6E8EC;
+  border: 1px solid #2A2E37;
+}
+
+.hw-cf-send {
+  background: #E8B339;
+  color: #1a1300;
+  border: 1px solid #E8B339;
+  box-shadow: 0 0 0 2px #6EE7C5; /* mint focus ring */
+}
+
+/* 3) result pill */
+.hw-pill {
+  position: absolute;
+  top: 8px;
+  left: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  background: #0C0D11;
+  border: 1px solid #2A2E37;
+  border-radius: 26px;
+  padding: 13px 22px;
+}
+
+.hw-pill-check {
+  width: 18px;
+  height: 18px;
   flex: 0 0 auto;
-  border-radius: 50%;
   display: inline-grid;
   place-items: center;
-  border: 1.4px solid var(--line-strong);
-  background: transparent;
 }
-
-.hw-check svg {
-  width: 10px;
-  height: 10px;
+.hw-pill-check svg {
+  width: 14px;
+  height: 14px;
   fill: none;
-  stroke: #042027;
-  stroke-width: 2.4;
+  stroke: #6EE7C5;
+  stroke-width: 2.2;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
 
-/* Settled / completed look (also the reduced-motion fallback). */
-.hw-check {
-  background: var(--mint);
-  border-color: var(--mint);
+.hw-pill-label {
+  font-size: 15px;
+  font-weight: 500;
+  color: #E6E8EC;
 }
-.hw-step { color: var(--text); }
-.hw-countdown { display: none; }
+
+.hw-pill-tail {
+  font-size: 13px;
+  color: #8A92A1;
+  padding-left: 11px;
+  border-left: 1px solid #2A2E37;
+}
 
 /* ---------- Cursor, ripple ---------- */
 
@@ -1494,27 +1620,29 @@ section { position: relative; }
   .hw-eq i:nth-child(4) { animation-delay: .45s; }
   .hw-eq i:nth-child(5) { animation-delay: .60s; }
 
-  /* reset the checklist to its "nothing done yet" look, then animate */
-  .hw-check { background: transparent; border-color: var(--line-strong); }
-  .hw-step { color: var(--text-dim); }
-  .hw-countdown { display: inline; }
+  /* ---- Parachute app loop (~12s): hearing, working, confirm, sent ---- */
+  /* orb: hearing orb pulses, working orb spins, cross-faded per phase */
+  .hw-orb-hearing {
+    animation: hw-pulse .9s ease-in-out infinite, hw-orb-hearphase 12s linear infinite;
+  }
+  .hw-orb-working {
+    animation: hw-spin 1.2s linear infinite, hw-orb-workphase 12s linear infinite;
+  }
 
-  .hw-step { animation: hw-rowidle 9s linear infinite; }
-  .hw-step-1 { animation: hw-row1 9s linear infinite; }
-  .hw-step-2 { animation: hw-row2 9s linear infinite; }
-  .hw-step-3 { animation: hw-row3 9s linear infinite; }
-  .hw-step-4 { animation: hw-row4 9s linear infinite; }
-  .hw-step-5 { animation: hw-row5 9s linear infinite; }
-  .hw-step-6 { animation: hw-row6 9s linear infinite; }
+  /* state label cycles Hearing you, Working, Listening */
+  .hw-state-hear { animation: hw-st-hear 12s linear infinite; }
+  .hw-state-work { animation: hw-st-work 12s linear infinite; }
+  .hw-state-listen { animation: hw-st-listen 12s linear infinite; }
 
-  .hw-step-1 .hw-check { animation: hw-chk1 9s var(--ease) infinite; }
-  .hw-step-2 .hw-check { animation: hw-chk2 9s var(--ease) infinite; }
-  .hw-step-3 .hw-check { animation: hw-chk3 9s var(--ease) infinite; }
-  .hw-step-4 .hw-check { animation: hw-chk4 9s var(--ease) infinite; }
-  .hw-step-5 .hw-check { animation: hw-chk5 9s var(--ease) infinite; }
-  .hw-step-6 .hw-check { animation: hw-chk6 9s var(--ease) infinite; }
+  /* confirm card appears, counts down, then dismisses */
+  .hw-confirm { animation: hw-confirm-in 12s var(--ease) infinite; }
+  .hw-cd-3 { animation: hw-cd3 12s linear infinite; }
+  .hw-cd-2 { animation: hw-cd2 12s linear infinite; }
+  .hw-cd-1 { animation: hw-cd1 12s linear infinite; }
+  .hw-cf-send { animation: hw-cf-press 12s var(--ease) infinite; }
 
-  .hw-countdown { animation: hw-countdown 9s linear infinite; }
+  /* result pill reveals after the card dismisses */
+  .hw-pill { animation: hw-pill-in 12s var(--ease) infinite; }
 
   .hw-typed { animation: hw-type 9s steps(1, end) infinite; width: 0; }
   .hw-caret { animation: hw-caret 9s linear infinite; }
@@ -1553,109 +1681,93 @@ section { position: relative; }
   100% { opacity: 0; transform: translateX(-50%) translateY(10px); }
 }
 
-/* 5. baseline row color reset at the start of each loop */
-@keyframes hw-rowidle {
-  0%, 100% { color: var(--text-dim); background: transparent; }
+/* 5. orb hearing scale pulse with expanding soft ring (~0.9s) */
+@keyframes hw-pulse {
+  0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(110, 231, 197, .35); }
+  50% { transform: scale(1.12); box-shadow: 0 0 0 6px rgba(110, 231, 197, 0); }
 }
 
-/* 6..11 per-row highlight: amber while active, settles to done */
-@keyframes hw-row1 {
-  0% { background: transparent; color: var(--text-dim); }
-  1% { background: var(--amber-soft); color: var(--text); }
-  9% { background: var(--amber-soft); }
-  12% { background: transparent; color: var(--text); }
-  93% { color: var(--text); }
-  96% { color: var(--text-dim); }
-  100% { color: var(--text-dim); }
-}
-@keyframes hw-row2 {
-  0%, 15% { background: transparent; color: var(--text-dim); }
-  16% { background: var(--amber-soft); color: var(--text); }
-  22% { background: var(--amber-soft); }
-  25% { background: transparent; color: var(--text); }
-  93% { color: var(--text); }
-  96%, 100% { color: var(--text-dim); }
-}
-@keyframes hw-row3 {
-  0%, 25% { background: transparent; color: var(--text-dim); }
-  26% { background: var(--amber-soft); color: var(--text); }
-  30% { background: var(--amber-soft); }
-  33% { background: transparent; color: var(--text); }
-  93% { color: var(--text); }
-  96%, 100% { color: var(--text-dim); }
-}
-@keyframes hw-row4 {
-  0%, 33% { background: transparent; color: var(--text-dim); }
-  34% { background: var(--amber-soft); color: var(--text); }
-  50% { background: var(--amber-soft); }
-  53% { background: transparent; color: var(--text); }
-  93% { color: var(--text); }
-  96%, 100% { color: var(--text-dim); }
-}
-@keyframes hw-row5 {
-  0%, 54% { background: transparent; color: var(--text-dim); }
-  55% { background: var(--amber-soft); color: var(--text); }
-  73% { background: var(--amber-soft); }
-  76% { background: transparent; color: var(--text); }
-  93% { color: var(--text); }
-  96%, 100% { color: var(--text-dim); }
-}
-@keyframes hw-row6 {
-  0%, 77% { background: transparent; color: var(--text-dim); }
-  78% { background: var(--mint-soft); color: var(--text); }
-  84% { background: var(--mint-soft); }
-  88% { background: transparent; color: var(--text); }
-  93% { color: var(--text); }
-  96%, 100% { color: var(--text-dim); }
+/* 6. orb working spin (~1.2s) */
+@keyframes hw-spin {
+  to { transform: rotate(360deg); }
 }
 
-/* 12..17 per-row checkmark reveal (pop then hold until loop reset) */
-@keyframes hw-chk1 {
-  0%, 8% { background: transparent; border-color: var(--line-strong); transform: scale(.6); }
-  11% { background: var(--mint); border-color: var(--mint); transform: scale(1.18); }
-  14%, 93% { background: var(--mint); border-color: var(--mint); transform: scale(1); }
-  96%, 100% { background: transparent; border-color: var(--line-strong); transform: scale(.6); }
+/* 7. orb cross-fade: hearing orb on except during the working phase */
+@keyframes hw-orb-hearphase {
+  0% { opacity: 1; }
+  21% { opacity: 1; }
+  24% { opacity: 0; }
+  70% { opacity: 0; }
+  73% { opacity: 1; }
+  100% { opacity: 1; }
 }
-@keyframes hw-chk2 {
-  0%, 22% { background: transparent; border-color: var(--line-strong); transform: scale(.6); }
-  25% { background: var(--mint); border-color: var(--mint); transform: scale(1.18); }
-  28%, 93% { background: var(--mint); border-color: var(--mint); transform: scale(1); }
-  96%, 100% { background: transparent; border-color: var(--line-strong); transform: scale(.6); }
-}
-@keyframes hw-chk3 {
-  0%, 30% { background: transparent; border-color: var(--line-strong); transform: scale(.6); }
-  33% { background: var(--mint); border-color: var(--mint); transform: scale(1.18); }
-  36%, 93% { background: var(--mint); border-color: var(--mint); transform: scale(1); }
-  96%, 100% { background: transparent; border-color: var(--line-strong); transform: scale(.6); }
-}
-@keyframes hw-chk4 {
-  0%, 51% { background: transparent; border-color: var(--line-strong); transform: scale(.6); }
-  54% { background: var(--mint); border-color: var(--mint); transform: scale(1.18); }
-  57%, 93% { background: var(--mint); border-color: var(--mint); transform: scale(1); }
-  96%, 100% { background: transparent; border-color: var(--line-strong); transform: scale(.6); }
-}
-@keyframes hw-chk5 {
-  0%, 73% { background: transparent; border-color: var(--line-strong); transform: scale(.6); }
-  76% { background: var(--mint); border-color: var(--mint); transform: scale(1.18); }
-  79%, 93% { background: var(--mint); border-color: var(--mint); transform: scale(1); }
-  96%, 100% { background: transparent; border-color: var(--line-strong); transform: scale(.6); }
-}
-@keyframes hw-chk6 {
-  0%, 84% { background: transparent; border-color: var(--line-strong); transform: scale(.6); }
-  87% { background: var(--mint); border-color: var(--mint); transform: scale(1.18); }
-  90%, 93% { background: var(--mint); border-color: var(--mint); transform: scale(1); }
-  96%, 100% { background: transparent; border-color: var(--line-strong); transform: scale(.6); }
+@keyframes hw-orb-workphase {
+  0% { opacity: 0; }
+  21% { opacity: 0; }
+  24% { opacity: 1; }
+  70% { opacity: 1; }
+  73% { opacity: 0; }
+  100% { opacity: 0; }
 }
 
-/* 18. countdown text: amber "in 3s" while step 5 is active, then gone */
-@keyframes hw-countdown {
-  0%, 55% { opacity: 0; color: var(--amber); }
-  57% { opacity: 1; }
-  60% { opacity: .5; }
-  64% { opacity: 1; }
-  68% { opacity: .5; }
-  72% { opacity: 1; color: var(--amber); }
-  74%, 100% { opacity: 0; }
+/* 8. state label cross-fade: Hearing you, Working, Listening */
+@keyframes hw-st-hear {
+  0% { opacity: 1; }
+  20% { opacity: 1; }
+  23% { opacity: 0; }
+  97% { opacity: 0; }
+  100% { opacity: 1; }
+}
+@keyframes hw-st-work {
+  0%, 22% { opacity: 0; }
+  25% { opacity: 1; }
+  69% { opacity: 1; }
+  72% { opacity: 0; }
+  100% { opacity: 0; }
+}
+@keyframes hw-st-listen {
+  0%, 70% { opacity: 0; }
+  73% { opacity: 1; }
+  97% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+/* 9. confirm card rises in, holds through the countdown, then dismisses */
+@keyframes hw-confirm-in {
+  0%, 34% { opacity: 0; transform: translateY(8px) scale(.98); }
+  38%, 66% { opacity: 1; transform: translateY(0) scale(1); }
+  72%, 100% { opacity: 0; transform: translateY(0) scale(.98); }
+}
+
+/* 10. countdown digits 3, 2, 1 */
+@keyframes hw-cd3 {
+  0%, 36% { opacity: 0; }
+  38%, 46% { opacity: 1; }
+  48%, 100% { opacity: 0; }
+}
+@keyframes hw-cd2 {
+  0%, 48% { opacity: 0; }
+  50%, 57% { opacity: 1; }
+  59%, 100% { opacity: 0; }
+}
+@keyframes hw-cd1 {
+  0%, 59% { opacity: 0; }
+  61%, 67% { opacity: 1; }
+  69%, 100% { opacity: 0; }
+}
+
+/* 11. Send button highlights and presses just before dismiss */
+@keyframes hw-cf-press {
+  0%, 62% { transform: scale(1); box-shadow: 0 0 0 2px #6EE7C5; }
+  65% { transform: scale(.96); box-shadow: 0 0 0 3px #A7F3DF, 0 0 16px rgba(110, 231, 197, .5); }
+  69%, 100% { transform: scale(1); box-shadow: 0 0 0 2px #6EE7C5; }
+}
+
+/* 12. result pill reveals after the card leaves */
+@keyframes hw-pill-in {
+  0%, 70% { opacity: 0; transform: translateY(6px) scale(.96); }
+  75%, 96% { opacity: 1; transform: translateY(0) scale(1); }
+  100% { opacity: 0; transform: translateY(6px) scale(.96); }
 }
 
 /* 19. typing the reply (width grows while step 4 active) */
@@ -1716,13 +1828,14 @@ section { position: relative; }
 @media (max-width: 640px) {
   .hw-stage { padding-bottom: 24px; }
   .hw-window { width: 100%; max-width: 100%; }
-  .hw-widget {
+  .hw-app {
     position: static;
     width: 100%;
     margin-top: 16px;
     right: auto;
     top: auto;
   }
+  .hw-stack { min-height: 196px; }
   .hw-cursor { display: none; }
   .hw-caption {
     position: static;
