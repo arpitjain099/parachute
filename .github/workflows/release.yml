@@ -1,6 +1,6 @@
 name: Release Mac app
 
-# Push a tag like v0.1.0 to build Voice Agent.app and attach the .dmg to a
+# Push a tag like v0.1.0 to build Parachute.app and attach the .dmg to a
 # GitHub Release. Without Apple signing secrets the app is unsigned (testers
 # use System Settings > Privacy & Security > Open Anyway once). Add these
 # repository secrets later to sign and notarize, with no code change:
@@ -60,7 +60,7 @@ jobs:
         run: |
           DMG=$(ls app/src-tauri/target/release/bundle/dmg/*.dmg | head -1)
           gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || \
-            gh release create "$GITHUB_REF_NAME" --draft --title "Voice Agent $GITHUB_REF_NAME" \
+            gh release create "$GITHUB_REF_NAME" --draft --title "Parachute $GITHUB_REF_NAME" \
               --notes "Mac app (Apple Silicon). Needs Handy and Ollama; the app's setup walks you through both."
           gh release upload "$GITHUB_REF_NAME" "$DMG" --clobber
 

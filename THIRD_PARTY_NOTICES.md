@@ -8,7 +8,7 @@ Track every bundled, vendored, or downloaded third-party component.
 | Fazm Accessibility code | MIT | https://github.com/mediar-ai/fazm | TBD | vendor | Vendor only selected Accessibility-side helper code |
 | Terminator | MIT | https://github.com/mediar-ai/terminator | TBD | dependency | `terminator-rs` on Windows path |
 | llama.cpp | MIT | https://github.com/ggerganov/llama.cpp | TBD | dependency | Through Rust crate bridge |
-| transcribe-rs | check before release | TBD | TBD | dependency | Verify license before final release |
+| transcribe-rs | MIT | https://github.com/cjpais/transcribe-rs | TBD | dependency | SPDX MIT, verified against repo LICENSE and `Cargo.toml` (latest crate 0.3.12) |
 | Parakeet TDT 0.6B v3 | CC-BY-4.0 | https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3 | model tag TBD | downloaded model | Credit NVIDIA in About screen |
 | Qwen3 GGUF models | Apache-2.0 | model source TBD | model tag TBD | downloaded model | Never commit model weights |
 | Ollama | MIT | https://github.com/ollama/ollama | 0.40.23 (Homebrew) | external runtime (Phase 0) | Installed by setup, not bundled; serves Qwen3 over an OpenAI-compatible API |

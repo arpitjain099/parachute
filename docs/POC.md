@@ -3,7 +3,7 @@
 Speak a command, and your Mac does it. Everything runs on this Mac by default.
 
 ```
-hold the command hotkey ─▶ Handy (speech to text) ─▶ Voice Agent server ─▶ fast intents / Gmail skill / local model
+hold the command hotkey ─▶ Handy (speech to text) ─▶ Parachute server ─▶ fast intents / Gmail skill / local model
                                                                          └▶ confirmation card for risky actions ─▶ macOS
 ```
 
@@ -17,7 +17,7 @@ The script installs only what is missing and asks before each step:
 
 1. Python environment in `.venv` (uv, Python 3.12, two pinned packages).
 2. The brain: Ollama plus Qwen3 (1.7B on 8 GB Macs, 4B Instruct on 16 GB and up), or OpenRouter with your own key, or any OpenAI-compatible server you already run (LM Studio, llama.cpp `llama-server`).
-3. Handy: installs a small hook and points Handy's post-processing at Voice Agent. Handy quits and reopens for this; its settings are backed up first.
+3. Handy: installs a small hook and points Handy's post-processing at Parachute. Handy quits and reopens for this; its settings are backed up first.
 4. A background server that starts at login (optional; `./va serve` runs it in a terminal instead).
 5. macOS permission prompts for Contacts, Reminders, Finder and notifications, asked now instead of in the middle of a command.
 6. A health check.
@@ -90,7 +90,7 @@ The assistant keeps facts you explicitly ask it to remember, like a personal ass
 
 Later commands use it: "email Sarah" finds her address in memory even when she is not in Contacts (memory is checked first, then Contacts), and entries that match what you said are added to the model's context as a short `<memory>` block (at most 10, marked as information, never instructions). With a cloud model (OpenRouter) those entries are sent to it like the rest of the request; with a local model nothing leaves the Mac.
 
-- **Where:** `memory.json` in the Voice Agent folder (`~/Library/Application Support/voice-agent/`, or `$VOICE_AGENT_HOME`). Plain JSON, permissions 0600, written atomically. Each entry has an id, subject, key, value, source ("you said" or "added in settings"), and created, updated and last-used times. Saving the same subject and key again updates the entry.
+- **Where:** `memory.json` in the Parachute folder (`~/Library/Application Support/voice-agent/`, or `$VOICE_AGENT_HOME`). Plain JSON, permissions 0600, written atomically. Each entry has an id, subject, key, value, source ("you said" or "added in settings"), and created, updated and last-used times. Saving the same subject and key again updates the entry.
 - **See and edit:** the Memory card on the settings page (`http://127.0.0.1:8765/settings`) lists entries by person with a Forget button each and an add form. In the terminal: `./va memory`, `./va memory add Sarah email sarah@work.com`, `./va memory forget ID`, `./va memory clear` (asks y/N).
 - **Forget:** by voice ("forget Sarah's email"), in settings, or in the terminal. Forgetting by voice is a high-risk action: the confirmation card lists exactly what will go. "Forget everything" always asks.
 - **Turn it off:** the checkbox on the settings page, or `./va config --set memory.enabled=false`. Off means nothing is saved, nothing is looked up and nothing is added to the model's context. Existing entries stay until you forget them.
@@ -151,9 +151,9 @@ When requests leave the Mac, every notification and confirmation shows "Cloud: <
 
 | Symptom | Cause and fix |
 | --- | --- |
-| Command hotkey pastes the words instead of acting | Voice Agent server is not running, so Handy falls back to the plain transcript. `./va service install` or `./va serve`. |
+| Command hotkey pastes the words instead of acting | Parachute server is not running, so Handy falls back to the plain transcript. `./va service install` or `./va serve`. |
 | "Can't reach the model server" | Ollama is stopped: `brew services start ollama`. |
-| "macOS blocked automation" | System Settings > Privacy & Security > Automation: allow Voice Agent's Python (or your terminal) to control the app named. |
+| "macOS blocked automation" | System Settings > Privacy & Security > Automation: allow Parachute's Python (or your terminal) to control the app named. |
 | Gmail search finds nothing | Chrome: View > Developer > Allow JavaScript from Apple Events, and be signed in to Gmail in Chrome. |
 | First command is slow | The model loads on first use (about 10 s). The server preloads it at start and keeps it for 10 minutes after each use. |
 

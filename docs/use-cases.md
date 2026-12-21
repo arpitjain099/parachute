@@ -1,4 +1,4 @@
-# Voice Agent Use Cases (Seed Set)
+# Parachute Use Cases (Seed Set)
 
 Source: user-provided scenarios inspired by Fazm-like workflows.  
 Purpose: stress-test command routing, skill boundaries, confirmation gate, and multi-step reliability.

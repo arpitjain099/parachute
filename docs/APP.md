@@ -8,7 +8,7 @@ every window shows a page that the local server serves from
 development (`./va serve --dry-run`, then open `http://127.0.0.1:8765/app/popover.html`).
 
 ```
-Voice Agent.app
+Parachute.app
   Contents/MacOS/voice-agent          Tauri shell (Rust): tray icon, windows, starts and stops the server
   Contents/MacOS/voice-agent-server   the Python server, frozen with PyInstaller (`serve --app`)
   Contents/MacOS/va-mac-cua           mac-cua (Apache-2.0), frozen with Python 3.13; the server starts it
@@ -174,7 +174,7 @@ POST /api/onboarding/done {}                               -> { "ok": true }
 
 ## Look
 
-The design is the canvas "Voice Agent: interface design". Dark graphite
+The design is the canvas "Parachute: interface design". Dark graphite
 (`#121419` ground, `#1A1D24` surfaces, `#2A2E37` lines), one mint accent
 (`#6EE7C5`), amber `#F5C26B` for "needs your OK", text `#F3F4F6` / `#A6ADBB` /
 `#8A92A1`. System fonts only (`-apple-system`, SF Pro): the app makes no

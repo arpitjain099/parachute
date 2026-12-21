@@ -13,3 +13,6 @@ app/.build/
 app/src-tauri/target/
 app/src-tauri/gen/
 app/src-tauri/binaries/
+# Vite/Tauri build output, but keep the tracked placeholder
+app/dist/*
+!app/dist/index.html
