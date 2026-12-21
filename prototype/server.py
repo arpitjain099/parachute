@@ -617,7 +617,7 @@ def make_handler(service: AgentService, port: int):
 
         def _static(self, name: str) -> None:
             # Flat directory, fixed extensions: no traversal possible.
-            if not re.fullmatch(r"[a-z0-9_-]+\.(html|css|js|svg|png)", name):
+            if not re.fullmatch(r"[a-z0-9_-]+\.(html|css|js|svg|png|gif)", name):
                 self._send(404, {"error": "not found"})
                 return
             f = APP_DIR_WEB / name
