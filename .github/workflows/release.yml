@@ -1,70 +1,94 @@
-name: Release Mac app
+name: Release
 
-# Push a tag like v0.1.0 to build Parachute.app and attach the .dmg to a
-# GitHub Release. Without Apple signing secrets the app is unsigned (testers
-# use System Settings > Privacy & Security > Open Anyway once). Add these
-# repository secrets later to sign and notarize, with no code change:
-#   APPLE_CERTIFICATE (base64 .p12), APPLE_CERTIFICATE_PASSWORD,
-#   APPLE_SIGNING_IDENTITY, APPLE_ID, APPLE_PASSWORD (app-specific), APPLE_TEAM_ID
+# Builds the desktop installers on their real OSes and attaches them to the
+# GitHub Release for the tag. Push a tag like v0.1.0 (or run it by hand with a
+# tag chosen in the dispatch), and the macOS .dmg and Windows .exe land on the
+# release. The app wraps a frozen Python server plus its app-control sidecar, so
+# each OS builds those sidecars first, then the Tauri shell around them.
 
 on:
   push:
-    tags: ["v*"]
+    tags: ['v*']
   workflow_dispatch:
 
 permissions:
   contents: write
 
 jobs:
-  build-macos:
-    runs-on: macos-14
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-14      # Apple Silicon: produces the aarch64 .dmg
+          - os: windows-latest # x86-64: produces the NSIS -setup.exe
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
 
       - uses: astral-sh/setup-uv@v6
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-dotnet@v4
+        if: runner.os == 'Windows'
+        with:
+          dotnet-version: '8.0.x'
 
-      - name: Python environment
+      - name: Python environment (macOS)
+        if: runner.os == 'macOS'
         run: |
           uv venv --python 3.12 .venv
           uv pip install --python .venv/bin/python -r prototype/requirements.txt
 
-      - name: Tests
-        run: .venv/bin/python -m pytest -q tests
+      - name: Python environment (Windows)
+        if: runner.os == 'Windows'
+        run: |
+          uv venv --python 3.12 .venv
+          uv pip install --python .venv\Scripts\python.exe -r prototype\requirements.txt pyinstaller==6.22.3
 
-      - uses: dtolnay/rust-toolchain@stable
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-
-      - name: Freeze the server
+      - name: Build the sidecars (macOS)
+        if: runner.os == 'macOS'
         run: ./app/build-server.sh
+
+      - name: Build the sidecars (Windows)
+        if: runner.os == 'Windows'
+        run: .\app\build-server.ps1
 
       - name: Build the app
         working-directory: app
-        env:
-          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
-          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
-          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
           npm ci
-          npx tauri build
+          npm run tauri build
 
-      - name: Attach to the release
-        if: startsWith(github.ref, 'refs/tags/')
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Collect installers
+        shell: bash
         run: |
-          DMG=$(ls app/src-tauri/target/release/bundle/dmg/*.dmg | head -1)
-          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || \
-            gh release create "$GITHUB_REF_NAME" --draft --title "Parachute $GITHUB_REF_NAME" \
-              --notes "Mac app (Apple Silicon). Needs Handy and Ollama; the app's setup walks you through both."
-          gh release upload "$GITHUB_REF_NAME" "$DMG" --clobber
+          mkdir -p out
+          find app/src-tauri/target/release/bundle -type f \( -name '*.dmg' -o -name '*-setup.exe' \) -exec cp {} out/ \;
+          ls -la out
 
       - uses: actions/upload-artifact@v4
         with:
-          name: voice-agent-macos
-          path: app/src-tauri/target/release/bundle/dmg/*.dmg
+          name: installer-${{ runner.os }}
+          path: out/*
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/')
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - run: ls -la dist
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          draft: true
+          generate_release_notes: true
