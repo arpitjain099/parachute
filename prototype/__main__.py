@@ -89,14 +89,35 @@ def exit_with_app(pid: str, every: float = 2.0) -> None:
     def watch() -> None:
         while True:
             time.sleep(every)
-            try:
-                os.kill(int(pid), 0)
-            except ProcessLookupError:
+            if not _pid_alive(int(pid)):
                 os._exit(0)
-            except PermissionError:
-                pass  # exists, owned by someone else
 
     threading.Thread(target=watch, name="app-watch", daemon=True).start()
+
+
+def _pid_alive(pid: int) -> bool:
+    """Whether a process is still running. On Windows os.kill(pid, 0) is unreliable (and can
+    terminate the process), so probe the handle directly; elsewhere use signal 0."""
+    if sys.platform == "win32":
+        import ctypes
+
+        SYNCHRONIZE = 0x00100000
+        WAIT_TIMEOUT = 0x00000102  # still running; WAIT_OBJECT_0 (0) means it has exited
+        kernel32 = ctypes.windll.kernel32  # type: ignore[attr-defined]
+        handle = kernel32.OpenProcess(SYNCHRONIZE, False, pid)
+        if not handle:
+            return False  # gone, or no access and most likely gone
+        try:
+            return kernel32.WaitForSingleObject(handle, 0) == WAIT_TIMEOUT
+        finally:
+            kernel32.CloseHandle(handle)
+    try:
+        os.kill(pid, 0)
+        return True
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True  # exists, owned by someone else
 
 
 def cmd_serve(args: argparse.Namespace, cfg: Dict[str, Any]) -> int:

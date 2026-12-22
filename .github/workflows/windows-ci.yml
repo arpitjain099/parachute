@@ -37,6 +37,7 @@ jobs:
         run: |
           uv venv --python 3.12 .venv
           uv pip install --python .venv\Scripts\python.exe -r prototype\requirements.txt
+          uv pip install --python .venv\Scripts\python.exe pytest-timeout
 
       - name: Optional Windows capability packages
         continue-on-error: true
@@ -44,7 +45,7 @@ jobs:
           uv pip install --python .venv\Scripts\python.exe keyring send2trash pywin32 pycaw comtypes win10toast
 
       - name: Tests (real Windows, runs the Credential Manager test skipped on macOS)
-        run: .venv\Scripts\python.exe -m pytest -q tests
+        run: .venv\Scripts\python.exe -m pytest -q tests --timeout=120 --timeout-method=thread
 
       - uses: actions/setup-dotnet@v4
         with:
