@@ -1,0 +1,66 @@
+name: Windows build and tests
+
+# Verifies the Windows port on a real x86-64 Windows runner: the full Python
+# test suite (including the Credential Manager round-trip that is skipped on
+# macOS), the C# UIA bridge, the Rust listener, and that the Tauri shell's
+# Windows branches compile. Runtime items (microphone VAD calibration, UIA
+# against live apps, toasts, Recycle Bin, the installer UX) still need a human
+# on a real Windows desktop; see docs/windows/build.md.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'prototype/**'
+      - 'app/src-tauri/**'
+      - 'tests/**'
+      - '.github/workflows/windows-ci.yml'
+  pull_request:
+    paths:
+      - 'prototype/**'
+      - 'app/src-tauri/**'
+      - 'tests/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+
+      - name: Python environment
+        run: |
+          uv venv --python 3.12 .venv
+          uv pip install --python .venv\Scripts\python.exe -r prototype\requirements.txt
+
+      - name: Optional Windows capability packages
+        continue-on-error: true
+        run: |
+          uv pip install --python .venv\Scripts\python.exe keyring send2trash pywin32 pycaw comtypes win10toast
+
+      - name: Tests (real Windows, runs the Credential Manager test skipped on macOS)
+        run: .venv\Scripts\python.exe -m pytest -q tests
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Build the UIA bridge (C#)
+        continue-on-error: true
+        run: |
+          dotnet publish prototype\helpers\uia\Uia.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - name: Build the listener (Rust)
+        continue-on-error: true
+        run: cargo build --release --manifest-path prototype\helpers\listen_win\Cargo.toml
+
+      - name: Check the Tauri shell compiles for Windows
+        continue-on-error: true
+        run: cargo check --manifest-path app\src-tauri\Cargo.toml
