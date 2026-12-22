@@ -23,6 +23,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from .config import LOG_DIR
+from .platform_api import IS_WINDOWS
 from .tools import ToolError
 
 REPO = Path(__file__).resolve().parent.parent
@@ -88,17 +89,47 @@ RISKY_KEYS = re.compile(r"^(?:return|enter|kp_enter)$|(?:cmd|command|super|ctrl)
 
 
 BUNDLED = "va-mac-cua"  # the frozen mac-cua that app/build-mac-cua.sh makes and the app ships
+BUNDLED_WIN = "va-uia.exe"  # the frozen UIA bridge the Windows app ships (prototype/helpers/uia)
 
 
 def find_mac_cua(cfg: Dict[str, Any]) -> Optional[List[str]]:
-    """The command that starts mac-cua: config ui.mac_cua, else $VA_MAC_CUA, else the
-    va-mac-cua binary the app ships next to the frozen server, else the copy under
-    references/. A configured path may be a checkout (main.py and .venv) or a binary."""
-    for p in (cfg.get("ui", {}).get("mac_cua"), os.environ.get("VA_MAC_CUA"), _bundled(), REPO / "references" / "mac-cua"):
+    """The command that starts the native accessibility bridge.
+
+    On macOS: mac-cua from config ui.mac_cua, else $VA_MAC_CUA, else the va-mac-cua
+    binary the app ships next to the frozen server, else the copy under references/.
+    A configured path may be a checkout (main.py and .venv) or a binary.
+
+    On Windows: the UIA bridge (va-uia.exe) from config ui.uia or ui.mac_cua, else
+    $VA_UIA or $VA_MAC_CUA, else the bundled va-uia.exe next to the frozen server,
+    else the build output under prototype/helpers/uia. The bridge speaks the same
+    stdio/JSON-RPC MCP contract, so only discovery differs (see docs/windows/uia-contract.md).
+    Per that contract the Windows helper must be a single executable (_launcher's
+    Shape A .venv/bin/python is POSIX-only), so each candidate points at a .exe."""
+    if IS_WINDOWS:
+        ui = cfg.get("ui", {})
+        candidates: tuple = (
+            ui.get("uia"), ui.get("mac_cua"),
+            os.environ.get("VA_UIA"), os.environ.get("VA_MAC_CUA"),
+            _bundled_win(),
+            Path(__file__).resolve().parent / "helpers" / "uia" / BUNDLED_WIN,
+            Path(__file__).resolve().parent / "helpers" / "uia" / "bin" / BUNDLED_WIN,
+        )
+    else:
+        candidates = (cfg.get("ui", {}).get("mac_cua"), os.environ.get("VA_MAC_CUA"),
+                      _bundled(), REPO / "references" / "mac-cua")
+    for p in candidates:
         argv = _launcher(p)
         if argv:
             return argv
     return None
+
+
+def _bundled_win() -> Optional[Path]:
+    """In Parachute.exe the server and va-uia.exe both sit next to the frozen server
+    (sys.executable). None outside a frozen build."""
+    if not getattr(sys, "frozen", False):
+        return None
+    return Path(sys.executable).resolve().parent / BUNDLED_WIN
 
 
 def _bundled() -> Optional[Path]:
