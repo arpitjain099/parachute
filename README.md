@@ -55,7 +55,10 @@ cd parachute
 ## Honest limitations
 
 - Typing into individual Excel cells is a known gap.
-- macOS only (14+ on Apple silicon). No Windows or Linux yet.
+- macOS (14+ on Apple silicon) is the supported platform. A Windows port is in progress: the
+  agent, the safety gate, and the control layer are built and tested, and the native helpers and
+  packaging are written but not yet verified on a real Windows machine. See
+  [docs/windows/build.md](docs/windows/build.md). No Linux yet.
 - Not code-signed, so the first-launch "Open Anyway" step is unavoidable for now.
 
 ## Built on
