@@ -1,10 +1,16 @@
 name: Release
 
 # Builds the desktop installers on their real OSes and attaches them to the
-# GitHub Release for the tag. Push a tag like v0.1.0 (or run it by hand with a
-# tag chosen in the dispatch), and the macOS .dmg and Windows .exe land on the
-# release. The app wraps a frozen Python server plus its app-control sidecar, so
-# each OS builds those sidecars first, then the Tauri shell around them.
+# GitHub Release for the tag. Push a tag like v0.1.0 (or run it by hand), and
+# the macOS .dmg (Apple Silicon) and Windows .exe (x86-64) land on a draft
+# release for review. The app wraps a frozen Python server plus its app-control
+# sidecar, so each OS builds those sidecars first, then the Tauri shell.
+#
+# macOS signing: without the APPLE_* secrets below the app is unsigned (testers
+# use System Settings > Privacy & Security > Open Anyway once). Add these
+# repository secrets later to sign and notarize, with no change to this file:
+#   APPLE_CERTIFICATE (base64 .p12), APPLE_CERTIFICATE_PASSWORD,
+#   APPLE_SIGNING_IDENTITY, APPLE_ID, APPLE_PASSWORD (app-specific), APPLE_TEAM_ID
 
 on:
   push:
@@ -48,6 +54,14 @@ jobs:
           uv venv --python 3.12 .venv
           uv pip install --python .venv\Scripts\python.exe -r prototype\requirements.txt pyinstaller==6.22.3
 
+      - name: Tests (macOS)
+        if: runner.os == 'macOS'
+        run: .venv/bin/python -m pytest -q tests
+
+      - name: Tests (Windows)
+        if: runner.os == 'Windows'
+        run: .venv\Scripts\python.exe -m pytest -q tests
+
       - name: Build the sidecars (macOS)
         if: runner.os == 'macOS'
         run: ./app/build-server.sh
@@ -58,6 +72,13 @@ jobs:
 
       - name: Build the app
         working-directory: app
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
           npm ci
           npm run tauri build
