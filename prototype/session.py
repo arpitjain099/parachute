@@ -20,9 +20,13 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
 from .config import STATE_DIR
+from .platform_api import IS_WINDOWS
 
 LISTEN_SRC = Path(__file__).parent / "helpers" / "listen.swift"
 LISTEN_BUNDLED = Path(__file__).parent / "bin" / "va-listen"
+# Windows listener: the Rust crate under helpers/listen_win, bundled as va-listen.exe.
+LISTEN_WIN_SRC = Path(__file__).parent / "helpers" / "listen_win"
+LISTEN_BUNDLED_WIN = Path(__file__).parent / "bin" / "va-listen.exe"
 HANDY_BIN = Path("/Applications/Handy.app/Contents/MacOS/handy")
 CLIP_DIR = STATE_DIR / "clips"
 
@@ -45,6 +49,8 @@ PAUSE_SESSION = re.compile(r"^(?:pause|pause listening|stop listening for a (?:s
 
 def listen_helper() -> Path:
     """The listener: bundled in the app, or compiled once from source in a checkout."""
+    if IS_WINDOWS:
+        return _listen_helper_win()
     if LISTEN_BUNDLED.is_file():
         return LISTEN_BUNDLED
     built = STATE_DIR / "bin" / "va-listen"
@@ -56,6 +62,30 @@ def listen_helper() -> Path:
     r = subprocess.run(["swiftc", "-O", "-o", str(built), str(LISTEN_SRC)], capture_output=True, text=True, timeout=300)
     if r.returncode != 0:
         raise RuntimeError("couldn't build the listener: " + r.stderr.strip()[-300:])
+    return built
+
+
+def _listen_helper_win() -> Path:
+    """The Windows listener: the bundled va-listen.exe, or built once from the Rust crate
+    under helpers/listen_win in a checkout (needs the Rust toolchain)."""
+    if LISTEN_BUNDLED_WIN.is_file():
+        return LISTEN_BUNDLED_WIN
+    built = STATE_DIR / "bin" / "va-listen.exe"
+    manifest = LISTEN_WIN_SRC / "Cargo.toml"
+    if built.is_file() and manifest.is_file() and built.stat().st_mtime >= manifest.stat().st_mtime:
+        return built
+    if not shutil.which("cargo"):
+        raise RuntimeError("Session mode needs the Rust toolchain once to build the listener: "
+                           "install from https://rustup.rs and run again.")
+    built.parent.mkdir(parents=True, exist_ok=True)
+    r = subprocess.run(["cargo", "build", "--release", "--manifest-path", str(manifest)],
+                       capture_output=True, text=True, timeout=1200)
+    if r.returncode != 0:
+        raise RuntimeError("couldn't build the listener: " + r.stderr.strip()[-300:])
+    out = LISTEN_WIN_SRC / "target" / "release" / "va-listen.exe"
+    if not out.is_file():
+        raise RuntimeError("the listener built but va-listen.exe was not where cargo should place it")
+    shutil.copy2(out, built)
     return built
 
 
@@ -73,6 +103,35 @@ def handy_transcribe(path: str, timeout: float = 30) -> str:
     raise RuntimeError("Handy couldn't transcribe: " + (r.stderr.strip().splitlines() or ["no output"])[-1][-200:])
 
 
+_WHISPER_MODEL: Any = None
+
+
+def whisper_transcribe(path: str, timeout: float = 30) -> str:
+    """Windows fallback speech-to-text via faster-whisper (optional dependency). The model
+    loads once and stays resident. timeout is unused here (transcription is in-process)."""
+    global _WHISPER_MODEL
+    try:
+        from faster_whisper import WhisperModel  # type: ignore
+    except ImportError as e:
+        raise RuntimeError("Session mode on Windows needs a local speech model. Install one with "
+                           "`pip install faster-whisper`, or set up Handy.") from e
+    if _WHISPER_MODEL is None:
+        size = os.environ.get("VA_WHISPER_MODEL", "base.en")
+        _WHISPER_MODEL = WhisperModel(size, device="auto", compute_type="int8")
+    segments, _info = _WHISPER_MODEL.transcribe(path, beam_size=1)
+    return " ".join(seg.text for seg in segments).strip()
+
+
+def default_transcribe(path: str, timeout: float = 30) -> str:
+    """Pick the speech model for this machine: Handy when it is installed (the macOS default),
+    otherwise the faster-whisper fallback on Windows."""
+    if HANDY_BIN.exists():
+        return handy_transcribe(path, timeout)
+    if IS_WINDOWS:
+        return whisper_transcribe(path, timeout)
+    return handy_transcribe(path, timeout)
+
+
 def is_noise(text: str) -> bool:
     words = re.sub(r"[^\w' ]+", " ", text.lower()).split()
     if not words:
@@ -82,7 +141,7 @@ def is_noise(text: str) -> bool:
 
 class Session:
     def __init__(self, service: Any, spawn: Optional[Callable[[], Any]] = None,
-                 transcribe: Callable[[str], str] = handy_transcribe, clock: Callable[[], float] = time.time):
+                 transcribe: Callable[[str], str] = default_transcribe, clock: Callable[[], float] = time.time):
         self.service = service
         self.live = service.live
         self.spawn = spawn or self._spawn

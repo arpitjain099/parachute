@@ -28,6 +28,13 @@ const CONFIRM: (f64, f64) = (460.0, 620.0);
 // The session bar under the menu bar: state, what it heard, pause and stop. Clickable.
 const ORB: (f64, f64) = (600.0, 150.0);
 
+// The hotkey wording differs per platform: the listener binds Right Option on macOS
+// and Right Alt on Windows.
+#[cfg(target_os = "windows")]
+const TALK_LABEL: &str = "Start or end a session (tap Right Alt)";
+#[cfg(not(target_os = "windows"))]
+const TALK_LABEL: &str = "Start or end a session (tap Right Option)";
+
 
 struct Server(Mutex<Option<Child>>);
 
@@ -67,8 +74,17 @@ fn session(action: &str) {
 }
 
 fn log_path() -> PathBuf {
-    let home = std::env::var("HOME").unwrap_or_else(|_| "/tmp".into());
-    let dir = PathBuf::from(home).join("Library/Logs/voice-agent");
+    #[cfg(target_os = "windows")]
+    let dir = {
+        let base = std::env::var("LOCALAPPDATA")
+            .unwrap_or_else(|_| std::env::temp_dir().to_string_lossy().into_owned());
+        PathBuf::from(base).join("Parachute").join("logs")
+    };
+    #[cfg(not(target_os = "windows"))]
+    let dir = {
+        let home = std::env::var("HOME").unwrap_or_else(|_| "/tmp".into());
+        PathBuf::from(home).join("Library/Logs/voice-agent")
+    };
     let _ = fs::create_dir_all(&dir);
     dir.join("app-server.log")
 }
@@ -79,6 +95,9 @@ fn start_server() -> Option<Child> {
         return None;
     }
     let exe = std::env::current_exe().ok()?;
+    #[cfg(target_os = "windows")]
+    let bin = exe.parent()?.join("voice-agent-server.exe");
+    #[cfg(not(target_os = "windows"))]
     let bin = exe.parent()?.join("voice-agent-server");
     if !bin.exists() {
         eprintln!("voice-agent-server not found next to the app; start `./va serve` yourself.");
@@ -86,16 +105,22 @@ fn start_server() -> Option<Child> {
     }
     let log = OpenOptions::new().create(true).append(true).open(log_path()).ok()?;
     let err = log.try_clone().ok()?;
-    Command::new(bin)
-        .env("VA_APP_PID", std::process::id().to_string())
+    let mut cmd = Command::new(bin);
+    cmd.env("VA_APP_PID", std::process::id().to_string())
         .arg("serve")
         .arg("--port")
         .arg(PORT.to_string())
         .stdin(Stdio::null())
         .stdout(Stdio::from(log))
-        .stderr(Stdio::from(err))
-        .spawn()
-        .ok()
+        .stderr(Stdio::from(err));
+    // No flashing console window when the frozen server starts on Windows.
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    cmd.spawn().ok()
 }
 
 fn wait_healthy(limit: Duration) -> bool {
@@ -310,15 +335,27 @@ fn stop_server(app: &AppHandle) {
             // SIGTERM first: the PyInstaller launcher passes it on to the real server, which
             // SIGKILL cannot do, and the server's own children (the listener, mac-cua) then
             // see their stdin close and exit.
-            let _ = Command::new("kill").arg("-TERM").arg(child.id().to_string()).status();
-            for _ in 0..30 {
-                if matches!(child.try_wait(), Ok(Some(_))) {
-                    return;
+            #[cfg(not(target_os = "windows"))]
+            {
+                let _ = Command::new("kill").arg("-TERM").arg(child.id().to_string()).status();
+                for _ in 0..30 {
+                    if matches!(child.try_wait(), Ok(Some(_))) {
+                        return;
+                    }
+                    thread::sleep(Duration::from_millis(100));
                 }
-                thread::sleep(Duration::from_millis(100));
+                let _ = child.kill();
+                let _ = child.wait();
             }
-            let _ = child.kill();
-            let _ = child.wait();
+            // Windows has no SIGTERM: taskkill /T ends the server and the whole tree it owns
+            // (the listener and the UIA bridge), which closing stdin alone would not guarantee.
+            #[cfg(target_os = "windows")]
+            {
+                let _ = Command::new("taskkill")
+                    .args(["/PID", &child.id().to_string(), "/T", "/F"])
+                    .status();
+                let _ = child.wait();
+            }
         }
     }
 }
@@ -392,7 +429,7 @@ fn main() {
             let menu = Menu::with_items(
                 app,
                 &[
-                    &MenuItem::with_id(app, "talk", "Start or end a session (tap Right Option)", true, None::<&str>)?,
+                    &MenuItem::with_id(app, "talk", TALK_LABEL, true, None::<&str>)?,
                     &PredefinedMenuItem::separator(app)?,
                     &MenuItem::with_id(app, "settings", "Settings...", true, None::<&str>)?,
                     &MenuItem::with_id(app, "onboarding", "Set up again", true, None::<&str>)?,
@@ -420,6 +457,9 @@ fn main() {
                                 .unwrap_or_else(|| {
                                     "https://github.com/arpitjain099/parachute/releases".into()
                                 });
+                            #[cfg(target_os = "windows")]
+                            let _ = Command::new("cmd").args(["/C", "start", "", &url]).spawn();
+                            #[cfg(not(target_os = "windows"))]
                             let _ = Command::new("open").arg(url).spawn();
                         });
                     }
