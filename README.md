@@ -13,6 +13,16 @@ Speech, reasoning, and control all run on your own machine.
 
 ![Parachute use cases](docs/demo-usecases.gif)
 
+## How it works
+
+1. Tap Right Option and speak. Parachute listens only while you hold a session, never in the background.
+2. Your speech becomes text on-device with Handy. The audio never leaves your Mac.
+3. A local model (Qwen3 4B through Ollama) reads the text and picks a tool: open an app, draft a reply, search files, set a reminder, change a setting, and so on.
+4. Parachute carries out the action through the macOS accessibility layer, the same way a person would click and type.
+5. Anything risky (send, delete, pay, pressing Return) pauses on a confirmation card until you approve it.
+
+With the default setup every step runs on your machine, so it keeps working with the network off.
+
 ## Quickstart
 
 macOS 14 or later on Apple silicon.
@@ -30,7 +40,7 @@ cd parachute
 
 - Speech-to-text and the language model both run on-device.
 - Works with the network off. No API key required.
-- No telemetry. With the default setup, nothing leaves the machine.
+- No logs leave your Mac. With the default setup, nothing leaves the machine.
 - Password fields are never read.
 - Risky actions (send, delete, pay, pressing Return) show a confirmation card first.
 
