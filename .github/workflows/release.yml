@@ -99,7 +99,9 @@ jobs:
   release:
     needs: build
     runs-on: ubuntu-latest
-    if: startsWith(github.ref, 'refs/tags/')
+    # Run even if one OS leg failed, so a good installer still ships; it attaches
+    # whatever artifacts were produced.
+    if: ${{ always() && startsWith(github.ref, 'refs/tags/') }}
     permissions:
       contents: write
     steps:
