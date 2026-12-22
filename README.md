@@ -25,7 +25,23 @@ Speech, reasoning, and control all run on your own machine.
 
 With the default setup every step runs on your machine, so it keeps working with the network off.
 
-## Quickstart
+## Install
+
+macOS 14 or later on Apple silicon, or Windows 10 or later.
+
+Homebrew (macOS):
+
+```sh
+brew install --cask arpitjain099/parachute/parachute
+xattr -dr com.apple.quarantine /Applications/Parachute.app
+```
+
+Or grab an installer from the [latest release](https://github.com/arpitjain099/parachute/releases/latest):
+
+- macOS (Apple silicon): the `.dmg`. Not notarized yet, so right-click the app and choose Open the first time.
+- Windows (x64): the `-setup.exe`. Click "More info" then "Run anyway" on the SmartScreen prompt.
+
+## Quickstart (from source)
 
 macOS 14 or later on Apple silicon.
 
