@@ -1,0 +1,51 @@
+[package]
+name = "va-listen"
+version = "0.1.0"
+edition = "2021"
+description = "Windows microphone and hotkey listener for Parachute session mode. Drop-in replacement for the macOS va-listen Swift helper: same argv, stdin words, stdout JSON lines and WAV clips."
+license = "MIT"
+publish = false
+
+# Produces an executable named va-listen, exactly what session.py spawns
+# (session.py:107 runs [listen_helper(), CLIP_DIR]).
+[[bin]]
+name = "va-listen"
+path = "src/main.rs"
+
+[dependencies]
+# Cross platform audio capture. Opens the default input device (WASAPI on Windows).
+cpal = "0.15"
+# Pure energy + WebRTC voice-activity detector used to produce the "speech" score.
+# Binds Google's webrtc VAD (a small C library), no model file, no ONNX runtime.
+webrtc-vad = "0.4"
+
+# Windows only: the keyboard hook / hotkey registration and the message loop.
+# windows-sys is a thin FFI layer (declarations only), far lighter than the full
+# windows crate, which keeps the dependency graph and the build small.
+[target.'cfg(windows)'.dependencies.windows-sys]
+version = "0.59"
+features = [
+    "Win32_Foundation",
+    "Win32_UI_WindowsAndMessaging",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_System_LibraryLoader",
+]
+
+# Optional Silero VAD backend (ONNX via onnxruntime). Off by default so a plain
+# `cargo build --release` needs no model file and no onnxruntime download.
+# Enable with `cargo build --release --features silero`.
+[dependencies.ort]
+version = "2"
+optional = true
+
+[dependencies.ndarray]
+version = "0.15"
+optional = true
+
+[features]
+default = []
+silero = ["dep:ort", "dep:ndarray"]
+
+[profile.release]
+opt-level = 3
+lto = true

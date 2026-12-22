@@ -1,0 +1,49 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Windows UIA control helper for Parachute.
+
+    This builds va-uia.exe, a self contained single file win-x64 executable that
+    speaks the newline delimited JSON-RPC 2.0 / MCP stdio protocol that
+    prototype/ui_control.py already drives against the macOS mac-cua bridge. It is a
+    drop in replacement: ui_control.py is not changed.
+
+    UseWPF is set only because the managed UI Automation client assemblies
+    (UIAutomationClient.dll, UIAutomationTypes.dll) and System.Windows.Point
+    (WindowsBase.dll) ship with the Windows Desktop / WPF reference pack. We do not
+    render any WPF UI; the process is headless and talks only over stdio.
+
+    Build on a real Windows machine (see README.md). Do NOT run dotnet restore or
+    build from the mac workspace: the restore pulls the win-x64 runtime pack, which
+    is large, and this repo is edited on a disk that is nearly full.
+  -->
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <!-- va-uia.exe is the artifact name the README wires into ui_control.py discovery. -->
+    <AssemblyName>va-uia</AssemblyName>
+    <RootNamespace>VaUia</RootNamespace>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+
+    <!-- Pulls in the managed UI Automation client assemblies. No window is shown. -->
+    <UseWPF>true</UseWPF>
+
+    <!-- Single file, self contained, no framework install needed on the target box. -->
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+
+    <!-- Keep startup predictable regardless of the user locale. -->
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- No console banner or culture probing noise on stdout. -->
+    <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
+    <AssemblyVersion>0.1.0.0</AssemblyVersion>
+    <FileVersion>0.1.0.0</FileVersion>
+  </PropertyGroup>
+
+</Project>
