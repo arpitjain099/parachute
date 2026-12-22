@@ -9,8 +9,17 @@ Set-Location $root
 
 $py = Join-Path $root ".venv\Scripts\python.exe"
 if (-not (Test-Path $py)) { throw "Run scripts\setup.ps1 first (it creates .venv)." }
+# Install PyInstaller if the venv does not have it. A uv-created venv ships without
+# pip, so prefer `uv pip install` (as build-server.sh does); fall back to pip only
+# when uv is absent. Verify afterwards so a failed install stops here with a clear
+# message instead of a confusing "file not found" when the freeze produces nothing.
 & $py -c "import PyInstaller" 2>$null
-if ($LASTEXITCODE -ne 0) { & $py -m pip install "pyinstaller==6.22.3" }
+if ($LASTEXITCODE -ne 0) {
+  if (Get-Command uv -ErrorAction SilentlyContinue) { & uv pip install --python $py "pyinstaller==6.22.3" }
+  else { & $py -m pip install "pyinstaller==6.22.3" }
+  & $py -c "import PyInstaller" 2>$null
+  if ($LASTEXITCODE -ne 0) { throw "PyInstaller is not available in $py and could not be installed." }
+}
 
 $triple = (rustc -vV | Select-String '^host: ').ToString().Split(' ')[1]
 $out  = Join-Path $root "app\src-tauri\binaries"

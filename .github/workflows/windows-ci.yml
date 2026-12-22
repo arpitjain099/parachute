@@ -37,7 +37,7 @@ jobs:
         run: |
           uv venv --python 3.12 .venv
           uv pip install --python .venv\Scripts\python.exe -r prototype\requirements.txt
-          uv pip install --python .venv\Scripts\python.exe pytest-timeout
+          uv pip install --python .venv\Scripts\python.exe pytest-timeout pyinstaller==6.22.3
 
       - name: Optional Windows capability packages
         continue-on-error: true
