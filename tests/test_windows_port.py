@@ -83,7 +83,11 @@ def test_mac_branch_unchanged(tmp_path, monkeypatch):
     monkeypatch.setattr(ui_control, "IS_WINDOWS", False)
     monkeypatch.setenv("VA_UIA", str(exe))
     monkeypatch.delenv("VA_MAC_CUA", raising=False)
-    assert ui_control.find_mac_cua({}) is None
+    # On macOS find_mac_cua may resolve a local references/mac-cua checkout, so the
+    # result is not necessarily None here. The invariant is that the Windows $VA_UIA
+    # exe is never chosen on the mac branch.
+    result = ui_control.find_mac_cua({})
+    assert result is None or str(exe) not in result
 
 
 # --------------------------------------------------------------- path safety
