@@ -83,6 +83,122 @@ def openrouter_models(key: str = "", tools_only: bool = True, timeout: float = 1
     return out
 
 
+# Cloud provider presets for the settings picker. Each exposes an OpenAI-compatible
+# /chat/completions (and usually /models) and takes the key as Authorization: Bearer,
+# so the existing OpenAICompatBackend drives all of them. base_url is what the backend
+# hits (it appends /chat/completions and /models). "custom" lets the user type any
+# OpenAI-compatible endpoint. Model ids are starting points the user can change.
+PROVIDERS: Dict[str, Dict[str, Any]] = {
+    "openrouter": {"label": "OpenRouter", "base_url": OPENROUTER_API, "default_model": OPENROUTER_DEFAULT_MODEL,
+                   "key_url": "https://openrouter.ai/keys", "key_hint": "sk-or-v1-...", "lists_models": True},
+    "openai": {"label": "OpenAI", "base_url": "https://api.openai.com/v1", "default_model": "gpt-4o-mini",
+               "key_url": "https://platform.openai.com/api-keys", "key_hint": "sk-...", "lists_models": True},
+    "gemini": {"label": "Google Gemini", "base_url": "https://generativelanguage.googleapis.com/v1beta/openai",
+               "default_model": "gemini-2.0-flash", "key_url": "https://aistudio.google.com/apikey",
+               "key_hint": "AIza...", "lists_models": True},
+    "anthropic": {"label": "Anthropic (Claude)", "base_url": "https://api.anthropic.com/v1",
+                  "default_model": "claude-3-5-sonnet-latest", "key_url": "https://console.anthropic.com/settings/keys",
+                  "key_hint": "sk-ant-...", "lists_models": False},
+    "deepseek": {"label": "DeepSeek", "base_url": "https://api.deepseek.com", "default_model": "deepseek-chat",
+                 "key_url": "https://platform.deepseek.com/api_keys", "key_hint": "sk-...", "lists_models": True},
+    "custom": {"label": "Custom (OpenAI-compatible)", "base_url": "", "default_model": "",
+               "key_url": "", "key_hint": "", "lists_models": True},
+}
+
+
+def _bearer_get(url: str, key: str, timeout: float = 10) -> Any:
+    req = urllib.request.Request(url)
+    key = (key or "").strip()
+    if key:
+        req.add_header("Authorization", f"Bearer {key}")
+    with urllib.request.build_opener().open(req, timeout=timeout) as r:
+        return json.loads(r.read().decode())
+
+
+def _looks_like_bad_key(code: int, body: str) -> bool:
+    """Some providers reject a bad key with 400 and an explanatory body (Gemini does).
+    Spot the common key-rejection wording so the GUI shows a clean message, not raw JSON."""
+    if code not in (400, 422):
+        return False
+    low = body.lower()
+    return any(s in low for s in ("api key", "api_key", "invalid authentication",
+                                  "invalid key", "unauthorized", "authentication_error"))
+
+
+def validate_provider_key(base_url: str, key: str, default_model: str = "", timeout: float = 10) -> Dict[str, Any]:
+    """Check a key against any OpenAI-compatible provider. OpenRouter uses its own /key
+    endpoint; everyone else is checked with GET /models, falling back to a tiny chat call
+    when the provider has no /models. Returns {"ok": True, ...} or {"ok": False, "error"}."""
+    base = (base_url or "").rstrip("/")
+    key = (key or "").strip()
+    if not base:
+        return {"ok": False, "error": "Enter the provider's base URL."}
+    if not key:
+        return {"ok": False, "error": "Paste your API key first."}
+    if "openrouter.ai" in base:
+        return validate_openrouter_key(key, timeout)
+    try:
+        _bearer_get(base + "/models", key, timeout)
+        return {"ok": True}
+    except urllib.error.HTTPError as e:
+        if e.code in (404, 405):  # no /models endpoint: prove the key with one tiny chat call
+            return _validate_via_chat(base, key, default_model, timeout)
+        body = e.read().decode(errors="replace")
+        if e.code in (401, 403) or _looks_like_bad_key(e.code, body):
+            return {"ok": False, "error": "The provider rejected that key. Check it and try again."}
+        if e.code == 402:
+            return {"ok": False, "error": "That key is out of credit."}
+        return {"ok": False, "error": f"The provider returned an error ({e.code}). {body[:200]}".strip()}
+    except (urllib.error.URLError, socket.timeout, TimeoutError):
+        return {"ok": False, "error": f"Could not reach {base}. Check the URL and your connection."}
+    except ValueError:  # 200 but not JSON: still a reachable, authorized endpoint
+        return {"ok": True}
+
+
+def _validate_via_chat(base: str, key: str, model: str, timeout: float) -> Dict[str, Any]:
+    payload = {"model": model or "gpt-4o-mini", "messages": [{"role": "user", "content": "ping"}],
+               "max_tokens": 1, "stream": False}
+    req = urllib.request.Request(base + "/chat/completions", data=json.dumps(payload).encode(), method="POST")
+    req.add_header("Content-Type", "application/json")
+    req.add_header("Authorization", f"Bearer {key}")
+    try:
+        with urllib.request.build_opener().open(req, timeout=timeout) as r:
+            r.read()
+        return {"ok": True}
+    except urllib.error.HTTPError as e:
+        body = e.read().decode(errors="replace")
+        if e.code in (401, 403) or _looks_like_bad_key(e.code, body):
+            return {"ok": False, "error": "The provider rejected that key."}
+        if e.code == 402:
+            return {"ok": False, "error": "That key is out of credit."}
+        if e.code in (400, 404, 422):  # key accepted; only the model id or params were off
+            return {"ok": True}
+        return {"ok": False, "error": f"The provider returned an error ({e.code})."}
+    except (urllib.error.URLError, socket.timeout, TimeoutError):
+        return {"ok": False, "error": f"Could not reach {base}."}
+
+
+def provider_models(base_url: str, key: str = "", tools_only: bool = True, timeout: float = 10) -> List[Dict[str, Any]]:
+    """Models for the GUI picker across providers, as [{"id", "name", "prompt_price"}].
+    Best effort: [] when the provider has no listing (the GUI then takes a typed model id)."""
+    base = (base_url or "").rstrip("/")
+    if "openrouter.ai" in base:
+        return openrouter_models(key, tools_only, timeout)
+    try:
+        data = _bearer_get(base + "/models", key, timeout)
+    except Exception:
+        return []
+    rows = data.get("data") or data.get("models") or []
+    out: List[Dict[str, Any]] = []
+    for m in rows:
+        mid = (m.get("id") or m.get("name") or "").strip()
+        if not mid:
+            continue
+        out.append({"id": mid, "name": m.get("name") or mid, "prompt_price": (m.get("pricing") or {}).get("prompt")})
+    out.sort(key=lambda x: x["id"])
+    return out
+
+
 class LlmError(Exception):
     """Failure the user can act on; message is shown as is."""
 

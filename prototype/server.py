@@ -575,10 +575,51 @@ class SettingsAPI:
     # ------------------------------------------------------------ brain: cloud vs local
 
     def _brain_post(self, path: str, body: Dict[str, Any]):
-        """The brain pane's OpenRouter flow: validate a key, list its models, switch to
-        OpenRouter, or switch back to the local default. Keeps cloud reasoning one paste away."""
+        """The brain pane's cloud-provider flow: pick a provider (OpenRouter, OpenAI,
+        Gemini, Anthropic, DeepSeek, or a custom OpenAI-compatible endpoint), validate a
+        key, list its models, switch to it, or switch back to the local default. Keeps
+        cloud reasoning one paste away. The /openrouter/* paths stay as back-compat aliases."""
         from . import llm as llm_mod
 
+        def resolve(b: Dict[str, Any]):
+            """Return (provider_id, base_url, default_model) from the request body."""
+            pid = str(b.get("provider") or "openrouter").strip()
+            preset = llm_mod.PROVIDERS.get(pid)
+            if preset is None:
+                return None, None, None
+            base = str(b.get("base_url") or "").strip() or preset["base_url"]
+            return pid, base.rstrip("/"), preset["default_model"]
+
+        # Generic provider endpoints.
+        if path == "/api/brain/provider/validate":
+            pid, base, dflt = resolve(body)
+            if pid is None:
+                return 400, {"ok": False, "error": "Unknown provider."}
+            return 200, llm_mod.validate_provider_key(base, str(body.get("key") or ""), dflt)
+        if path == "/api/brain/provider/models":
+            pid, base, _ = resolve(body)
+            if pid is None:
+                return 400, {"error": "Unknown provider."}
+            return 200, {"models": llm_mod.provider_models(base, str(body.get("key") or ""))}
+        if path == "/api/brain/provider/use":
+            pid, base, dflt = resolve(body)
+            if pid is None:
+                return 400, {"error": "Unknown provider."}
+            key = str(body.get("key") or "").strip()
+            model = str(body.get("model") or "").strip() or dflt
+            if pid == "custom" and not base:
+                return 400, {"error": "Enter the provider's base URL."}
+            if not model:
+                return 400, {"error": "Pick or type a model."}
+            v = llm_mod.validate_provider_key(base, key, model)
+            if not v.get("ok"):
+                return 400, {"error": v.get("error") or "That key did not work."}
+            if not config_mod.keychain_set(pid, key):
+                return 500, {"error": "Could not save the key to the Keychain."}
+            self._apply_llm(base, pid, model)
+            return 200, {"ok": True, "model": model, "cloud": self.service.dest}
+
+        # Back-compat aliases for the original OpenRouter-only flow.
         if path == "/api/brain/openrouter/validate":
             return 200, llm_mod.validate_openrouter_key(str(body.get("key") or ""))
         if path == "/api/brain/openrouter/models":
@@ -699,6 +740,16 @@ def make_handler(service: AgentService, port: int):
                 self._send(200, {"items": service.live.activity_list()})
             elif path == "/api/version":
                 self._send(200, check_update())
+            elif path == "/api/brain/providers":
+                from . import llm as llm_mod
+                order = ["openrouter", "openai", "gemini", "anthropic", "deepseek", "custom"]
+                out = [{"id": pid, "label": llm_mod.PROVIDERS[pid]["label"],
+                        "base_url": llm_mod.PROVIDERS[pid]["base_url"],
+                        "default_model": llm_mod.PROVIDERS[pid]["default_model"],
+                        "key_url": llm_mod.PROVIDERS[pid]["key_url"],
+                        "key_hint": llm_mod.PROVIDERS[pid]["key_hint"],
+                        "lists_models": llm_mod.PROVIDERS[pid]["lists_models"]} for pid in order]
+                self._send(200, {"providers": out})
             elif path == "/api/onboarding":
                 self._send(200, settings.onboarding())
             elif path.startswith("/app/"):

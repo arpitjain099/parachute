@@ -355,3 +355,75 @@ def test_openrouter_use_refuses_a_bad_key_and_does_not_switch(server, monkeypatc
     code, out = call(port, "/api/brain/openrouter/use", {"key": "sk-or-v1-bad", "model": "x/y"})
     assert code == 400 and "rejected" in out["error"].lower()
     assert service.cfg["llm"]["base_url"] == before  # unchanged
+
+
+# --------------------------------------------------------------- multi-provider key flow (GUI)
+
+def test_provider_list_exposes_the_presets(server):
+    # The GUI loads the picker from this endpoint; it must carry the OpenAI-compatible set.
+    port, _ = server
+    code, out = call(port, "/api/brain/providers")
+    assert code == 200
+    ids = [p["id"] for p in out["providers"]]
+    assert ids == ["openrouter", "openai", "gemini", "anthropic", "deepseek", "custom"]
+    openai = next(p for p in out["providers"] if p["id"] == "openai")
+    assert openai["base_url"] == "https://api.openai.com/v1" and openai["default_model"]
+
+
+def test_provider_validate_rejects_an_unknown_provider(server):
+    port, _ = server
+    code, out = call(port, "/api/brain/provider/validate", {"provider": "nope", "key": "x"})
+    assert code == 400 and out["ok"] is False
+
+
+def test_provider_use_switches_to_openai_with_its_base_url(server, monkeypatch):
+    import prototype.config as config_mod
+    import prototype.llm as llm_mod
+
+    seen = {}
+    monkeypatch.setattr(llm_mod, "validate_provider_key",
+                        lambda base, key, model="", timeout=10: seen.__setitem__("base", base) or {"ok": True})
+    saved = {}
+    monkeypatch.setattr(config_mod, "keychain_set", lambda account, secret: bool(saved.__setitem__(account, secret)) or True)
+    monkeypatch.setattr(config_mod, "save", lambda cfg, path=None: path)
+
+    port, service = server
+    code, out = call(port, "/api/brain/provider/use",
+                     {"provider": "openai", "key": "sk-test", "model": "gpt-4o-mini"})
+    assert code == 200 and out["ok"] is True and out["model"] == "gpt-4o-mini"
+    assert service.cfg["llm"]["base_url"] == "https://api.openai.com/v1"
+    assert service.cfg["llm"]["api_key_account"] == "openai"
+    assert saved.get("openai") == "sk-test"
+    assert seen["base"] == "https://api.openai.com/v1"
+
+
+def test_provider_use_accepts_a_custom_base_url(server, monkeypatch):
+    import prototype.config as config_mod
+    import prototype.llm as llm_mod
+
+    monkeypatch.setattr(llm_mod, "validate_provider_key", lambda base, key, model="", timeout=10: {"ok": True})
+    monkeypatch.setattr(config_mod, "keychain_set", lambda account, secret: True)
+    monkeypatch.setattr(config_mod, "save", lambda cfg, path=None: path)
+
+    port, service = server
+    code, out = call(port, "/api/brain/provider/use",
+                     {"provider": "custom", "key": "k", "model": "local-llm",
+                      "base_url": "https://my-host.example/v1"})
+    assert code == 200 and out["ok"] is True
+    assert service.cfg["llm"]["base_url"] == "https://my-host.example/v1"
+    assert service.cfg["llm"]["api_key_account"] == "custom"
+
+
+def test_provider_use_custom_requires_a_base_url(server, monkeypatch):
+    import prototype.config as config_mod
+    import prototype.llm as llm_mod
+
+    monkeypatch.setattr(config_mod, "keychain_set",
+                        lambda account, secret: (_ for _ in ()).throw(AssertionError("saved without base URL")))
+    monkeypatch.setattr(config_mod, "save", lambda cfg, path=None: path)
+
+    port, service = server
+    before = service.cfg["llm"]["base_url"]
+    code, out = call(port, "/api/brain/provider/use", {"provider": "custom", "key": "k", "model": "m"})
+    assert code == 400 and "base url" in out["error"].lower()
+    assert service.cfg["llm"]["base_url"] == before
