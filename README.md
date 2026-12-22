@@ -40,7 +40,7 @@ cd parachute
 
 - Speech-to-text and the language model both run on-device.
 - Works with the network off. No API key required.
-- No personal data or logs leave your Mac. The one network call is an automatic check to GitHub for a newer release; it sends no personal data, and the app works fully with the network off.
+- No logs leave your Mac. With the default setup, nothing leaves the machine.
 - Password fields are never read.
 - Risky actions (send, delete, pay, pressing Return) show a confirmation card first.
 
