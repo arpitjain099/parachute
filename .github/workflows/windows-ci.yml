@@ -51,17 +51,16 @@ jobs:
         with:
           dotnet-version: '8.0.x'
 
-      - name: Build the UIA bridge (C#)
-        continue-on-error: true
-        run: |
-          dotnet publish prototype\helpers\uia\Uia.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true
-
       - uses: dtolnay/rust-toolchain@stable
 
-      - name: Build the listener (Rust)
-        continue-on-error: true
-        run: cargo build --release --manifest-path prototype\helpers\listen_win\Cargo.toml
+      # Builds the three sidecars the way the app ships them: the Rust listener,
+      # the frozen Python server, and the C# UIA bridge, each into
+      # app/src-tauri/binaries with the target triple. build-server.ps1 fails
+      # loudly if any of them fails, so this step genuinely gates them.
+      - name: Build the Windows sidecars (listener, frozen server, UIA bridge)
+        run: .\app\build-server.ps1
 
+      # The Tauri shell's externalBin points at those sidecars, so this check only
+      # passes once they exist. It was previously masked by continue-on-error.
       - name: Check the Tauri shell compiles for Windows
-        continue-on-error: true
         run: cargo check --manifest-path app\src-tauri\Cargo.toml
