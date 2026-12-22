@@ -1,6 +1,6 @@
 [package]
 name = "voice-agent"
-version = "0.1.0"
+version = "0.1.1"
 description = "Local voice-to-action agent for macOS"
 license = "MIT"
 edition = "2021"
