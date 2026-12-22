@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from . import config as config_mod
-from . import doctor, handy
+from . import doctor, handy, platform_api
 
 ROOT = Path(__file__).resolve().parent.parent
 LAUNCH_LABEL = "com.voice-agent.server"
@@ -303,9 +303,7 @@ def cmd_use_openrouter(args: argparse.Namespace, cfg: Dict[str, Any]) -> int:
         print("Paste your OpenRouter API key when asked (input hidden). It is stored only in the macOS Keychain.")
         # `security ... -w` with no value prompts on the terminal, so the key never
         # appears in a process list or in this program's memory.
-        res = subprocess.run(["security", "add-generic-password", "-U", "-s", config_mod.KEYCHAIN_SERVICE,
-                              "-a", account, "-w"])
-        if res.returncode != 0 or not config_mod.keychain_get(account):
+        if not platform_api.keychain_set_prompt(config_mod.KEYCHAIN_SERVICE, account) or not config_mod.keychain_get(account):
             print("No key was saved.")
             return 1
     cfg["llm"]["base_url"] = OPENROUTER_URL

@@ -20,7 +20,7 @@ def build(cfg: Dict[str, Any], dry_run: Optional[bool] = None, backend: Optional
         asker = FirstOptionAsker()
         runner = ToolRunner(FakeHands(asker), AutoApproveConfirmer(), asker, dry_run=True)
     else:
-        from .tools_mac import MacHands
+        from . import platform_api
         from .ui import DialogAsker, DialogConfirmer
 
         dest = config_mod.llm_destination(cfg)
@@ -32,5 +32,5 @@ def build(cfg: Dict[str, Any], dry_run: Optional[bool] = None, backend: Optional
 
             asker = WebAsker(live, asker, timeout)
             confirmer = WebConfirmer(live, confirmer, timeout)
-        runner = ToolRunner(MacHands(cfg, asker), confirmer, asker, dry_run=False)
+        runner = ToolRunner(platform_api.build_hands(cfg, asker), confirmer, asker, dry_run=False)
     return Agent(cfg, runner, model)

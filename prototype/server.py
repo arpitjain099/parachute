@@ -15,7 +15,6 @@ import json
 import queue
 import re
 import shutil
-import subprocess
 import sys
 import threading
 import time
@@ -28,7 +27,7 @@ from pathlib import Path
 from typing import Any, Dict, Optional
 
 from . import config as config_mod
-from . import osa
+from . import osa, platform_api
 from .agent_types import AgentRunResult
 from .config import HANDY_MARKER, LOG_DIR
 from .live import LiveState
@@ -219,7 +218,7 @@ class AgentService:
             return  # the app's pill shows results itself
         title = "Parachute" + (": problem" if problem else "")
         subtitle = f"Cloud: {self.dest}" if self.dest else ""
-        osa.notify(message, title, subtitle)
+        platform_api.notify(message, title, subtitle)
 
     def run_on_worker(self, fn: Any, timeout: float = 120) -> Any:
         """Run fn on the agent worker, after any queued commands, and wait for it."""
@@ -351,7 +350,7 @@ class SettingsAPI:
             url = SETTINGS_PANES.get(target)
             if not url:
                 return 400, {"error": "unknown target"}
-            subprocess.run(["/usr/bin/open", url], capture_output=True, timeout=15)
+            platform_api.open_url(url)
             return 200, {"ok": True}
         if path == "/api/onboarding/permission":
             # One button, one macOS prompt: only the permission that was clicked is asked for.
@@ -531,14 +530,14 @@ class SettingsAPI:
         if path == "/api/update/open":
             # Open the releases page so the user can download a newer build (the app is not self-updating yet).
             try:
-                subprocess.run(["open", check_update().get("url")], check=False, timeout=5)
+                platform_api.open_url(check_update().get("url"))
             except Exception:
                 pass
             return 200, {"ok": True}
         if path == "/api/repo/open":
             # Open the project's GitHub page (fixed URL, no user input).
             try:
-                subprocess.run(["open", f"https://github.com/{RELEASES_REPO}"], check=False, timeout=5)
+                platform_api.open_url(f"https://github.com/{RELEASES_REPO}")
             except Exception:
                 pass
             return 200, {"ok": True}

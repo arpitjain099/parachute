@@ -5,10 +5,11 @@ from __future__ import annotations
 import copy
 import json
 import os
-import subprocess
 from pathlib import Path
 from typing import Any, Dict, Optional
 from urllib.parse import urlparse
+
+from . import platform_api
 
 APP_DIR = Path(os.environ.get("VOICE_AGENT_HOME", Path.home() / "Library/Application Support/voice-agent"))
 CONFIG_PATH = APP_DIR / "config.json"
@@ -93,11 +94,7 @@ def save(cfg: Dict[str, Any], path: Optional[Path] = None) -> Path:
 
 
 def _full_name() -> str:
-    try:
-        out = subprocess.run(["id", "-F"], capture_output=True, text=True, timeout=2).stdout.strip()
-        return out
-    except (OSError, subprocess.SubprocessError):
-        return ""
+    return platform_api.full_name()
 
 
 def api_key(cfg: Dict[str, Any]) -> str:
@@ -108,14 +105,7 @@ def api_key(cfg: Dict[str, Any]) -> str:
 
 
 def keychain_get(account: str) -> str:
-    try:
-        res = subprocess.run(
-            ["security", "find-generic-password", "-s", KEYCHAIN_SERVICE, "-a", account, "-w"],
-            capture_output=True, text=True, timeout=5,
-        )
-    except (OSError, subprocess.SubprocessError):
-        return ""
-    return res.stdout.strip() if res.returncode == 0 else ""
+    return platform_api.keychain_get(KEYCHAIN_SERVICE, account)
 
 
 def is_loopback(url: str) -> bool:

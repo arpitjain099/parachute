@@ -11,18 +11,14 @@ from pathlib import Path
 from typing import Any, Dict, List, Tuple
 
 from . import config as config_mod
-from . import handy, osa
+from . import handy, osa, platform_api
 
 OK, WARN, FAIL = "ok", "warn", "fail"
 Check = Tuple[str, str, str, str]  # (status, name, detail, fix)
 
 
 def ram_gb() -> int:
-    try:
-        out = subprocess.run(["sysctl", "-n", "hw.memsize"], capture_output=True, text=True, timeout=3).stdout
-        return int(out.strip()) // (1024 ** 3)
-    except (OSError, ValueError, subprocess.SubprocessError):
-        return 0
+    return platform_api.ram_gb()
 
 
 def recommended_model(ram: int) -> str:

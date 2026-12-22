@@ -3,6 +3,8 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 ![Platform: macOS 14+ Apple silicon](https://img.shields.io/badge/platform-macOS%2014%2B%20Apple%20silicon-lightgrey.svg)
 
+**[Website and demo](https://arpitjain.fyi/parachute/)**
+
 A local-first voice and screen agent for macOS. Tap Right Option, talk, and it drives your Mac, with the network off.
 
 ![Parachute demo](docs/demo-hero.gif)
