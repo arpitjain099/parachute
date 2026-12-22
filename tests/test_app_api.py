@@ -300,3 +300,58 @@ def test_newest_command_wins_and_stop_stops():
     assert first.done.wait(5) and queued.done.wait(5)
     assert first.result.stopped and "trash_files" not in [c.tool for c in first.result.calls]
     assert queued.result.stopped and queued.result.message.startswith("Skipped")
+
+
+# --------------------------------------------------------------- OpenRouter key flow (GUI)
+
+def test_openrouter_validate_rejects_a_non_openrouter_key(server):
+    # Pure format check: a key that is not sk-or- is rejected with no network call.
+    port, _ = server
+    code, out = call(port, "/api/brain/openrouter/validate", {"key": "sk-123-some-other-provider"})
+    assert code == 200
+    assert out["ok"] is False and "openrouter" in out["error"].lower()
+
+
+def test_openrouter_use_switches_reasoning_to_cloud_then_back(server, monkeypatch):
+    import prototype.config as config_mod
+    import prototype.llm as llm_mod
+
+    # Stub the live key check and the Keychain write, and keep config.save off the real file.
+    monkeypatch.setattr(llm_mod, "validate_openrouter_key", lambda key, timeout=10: {"ok": True, "label": "test-key"})
+    saved = {}
+    monkeypatch.setattr(config_mod, "keychain_set", lambda account, secret: bool(saved.__setitem__(account, secret)) or True)
+    monkeypatch.setattr(config_mod, "save", lambda cfg, path=None: path)
+
+    port, service = server
+    code, out = call(port, "/api/brain/openrouter/use",
+                     {"key": "sk-or-v1-abcdef", "model": "anthropic/claude-3.5-sonnet"})
+    assert code == 200 and out["ok"] is True
+    assert out["model"] == "anthropic/claude-3.5-sonnet" and out["cloud"] == "openrouter.ai"
+    assert service.cfg["llm"]["base_url"].startswith("https://openrouter.ai")
+    assert service.cfg["llm"]["api_key_account"] == "openrouter"
+    assert saved.get("openrouter") == "sk-or-v1-abcdef"
+
+    # Switch back to local: cloud badge clears and the endpoint returns to loopback.
+    code, out = call(port, "/api/brain/local", {})
+    assert code == 200 and out["ok"] is True
+    assert out["cloud"] in (None, "")
+    assert service.cfg["llm"]["base_url"].startswith("http://127.0.0.1")
+    assert service.cfg["llm"]["api_key_account"] == ""
+
+
+def test_openrouter_use_refuses_a_bad_key_and_does_not_switch(server, monkeypatch):
+    import prototype.config as config_mod
+    import prototype.llm as llm_mod
+
+    monkeypatch.setattr(llm_mod, "validate_openrouter_key",
+                        lambda key, timeout=10: {"ok": False, "error": "OpenRouter rejected that key."})
+    # keychain_set must never be reached when validation fails.
+    monkeypatch.setattr(config_mod, "keychain_set",
+                        lambda account, secret: (_ for _ in ()).throw(AssertionError("key saved despite bad validation")))
+    monkeypatch.setattr(config_mod, "save", lambda cfg, path=None: path)
+
+    port, service = server
+    before = service.cfg["llm"]["base_url"]
+    code, out = call(port, "/api/brain/openrouter/use", {"key": "sk-or-v1-bad", "model": "x/y"})
+    assert code == 400 and "rejected" in out["error"].lower()
+    assert service.cfg["llm"]["base_url"] == before  # unchanged

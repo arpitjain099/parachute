@@ -108,6 +108,11 @@ def keychain_get(account: str) -> str:
     return platform_api.keychain_get(KEYCHAIN_SERVICE, account)
 
 
+def keychain_set(account: str, secret: str) -> bool:
+    """Save a secret under KEYCHAIN_SERVICE without an interactive prompt (GUI key flow)."""
+    return platform_api.keychain_set(KEYCHAIN_SERVICE, account, secret)
+
+
 def is_loopback(url: str) -> bool:
     host = (urlparse(url).hostname or "").lower()
     return host in ("localhost", "127.0.0.1", "::1") or host.endswith(".localhost")

@@ -541,6 +541,8 @@ class SettingsAPI:
             except Exception:
                 pass
             return 200, {"ok": True}
+        if path.startswith("/api/brain/"):
+            return self._brain_post(path, body)
 
         tag = str(body.get("tag") or "").strip()
         if path == "/api/models/use":
@@ -569,6 +571,48 @@ class SettingsAPI:
                 self._tester = build(self.service.cfg, dry_run=True)
             return 200, self._tester.handle(text).to_dict()
         return 404, {"error": "not found"}
+
+    # ------------------------------------------------------------ brain: cloud vs local
+
+    def _brain_post(self, path: str, body: Dict[str, Any]):
+        """The brain pane's OpenRouter flow: validate a key, list its models, switch to
+        OpenRouter, or switch back to the local default. Keeps cloud reasoning one paste away."""
+        from . import llm as llm_mod
+
+        if path == "/api/brain/openrouter/validate":
+            return 200, llm_mod.validate_openrouter_key(str(body.get("key") or ""))
+        if path == "/api/brain/openrouter/models":
+            return 200, {"models": llm_mod.openrouter_models(str(body.get("key") or ""))}
+        if path == "/api/brain/openrouter/use":
+            key = str(body.get("key") or "").strip()
+            model = str(body.get("model") or "").strip() or llm_mod.OPENROUTER_DEFAULT_MODEL
+            v = llm_mod.validate_openrouter_key(key)
+            if not v.get("ok"):
+                return 400, {"error": v.get("error") or "That key did not work."}
+            if not config_mod.keychain_set("openrouter", key):
+                return 500, {"error": "Could not save the key to the Keychain."}
+            self._apply_llm(llm_mod.OPENROUTER_API, "openrouter", model)
+            return 200, {"ok": True, "model": model, "cloud": self.service.dest}
+        if path == "/api/brain/local":
+            d = config_mod.DEFAULTS["llm"]
+            model = str(body.get("model") or "").strip() or d["model"]
+            self._apply_llm(d["base_url"], "", model)
+            return 200, {"ok": True, "model": model, "cloud": self.service.dest}
+        return 404, {"error": "not found"}
+
+    def _apply_llm(self, base_url: str, account: str, model: str) -> None:
+        """Point the running agent at a new endpoint/model and persist it, without going
+        through the Ollama catalog (which is local-tag specific)."""
+        from . import llm as llm_mod
+
+        cfg = self.service.cfg
+        cfg["llm"]["base_url"] = base_url
+        cfg["llm"]["api_key_account"] = account
+        cfg["llm"]["model"] = model
+        config_mod.save(cfg)
+        self.service.dest = config_mod.llm_destination(cfg)
+        self.service.agent.llm = llm_mod.from_config(cfg)
+        self._tester = None
 
 
 def make_handler(service: AgentService, port: int):

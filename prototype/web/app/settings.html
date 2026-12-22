@@ -81,6 +81,8 @@ const TABS = [
   ["safety", "Safety and privacy", "shield"], ["hotkeys", "Hotkeys", "keys"], ["status", "Status", "pulse"],
 ];
 let tab = (location.hash.slice(1) || "memory"), st = null, mem = null, stErr = "", memErr = "", addErr = "", confirmRm = "", logOn = null;
+let orOpen = false, orModels = null;
+const OR_DEFAULT = "qwen/qwen3-235b-a22b-2507";
 if (!TABS.some((t) => t[0] === tab)) tab = "memory";
 const COLORS = ["#6EE7C5", "#F5C26B", "#9DB8FF", "#E3A6F0", "#D5DAE1"];
 
@@ -176,9 +178,35 @@ function updateBrain() {
       <div class="acts">${acts}</div></div>`;
   }).join("");
   const b = st.brain || {};
-  $("#cloudrow").innerHTML = `<span style="color:var(--muted)">${icon("cloud", 22)}</span><div class="grow"><div class="tt">Cloud model with your own key</div>
-    <div class="ss">${b.cloud ? `Using <b style="color:var(--text)">${esc(b.model)}</b> via ${esc(b.cloud)}. To go back to a local model, run <code>./va use-local</code> in Terminal.`
-      : `OpenRouter. For now, add a key by running <code>./va use-openrouter</code> in Terminal. The key goes in the macOS Keychain, and every cloud reply shows a cloud badge. Off by default.`}</div></div>`;
+  // While the key form is open (and not already on a cloud model), leave cloudrow alone so
+  // the background state poll does not wipe what the user is typing.
+  if (!(orOpen && !b.cloud)) $("#cloudrow").innerHTML = cloudRowDefault(b);
+}
+function cloudRowDefault(b) {
+  if (b.cloud) return `<span style="color:var(--muted)">${icon("cloud", 22)}</span><div class="grow"><div class="tt">Cloud model: ${esc(b.model)}</div>
+    <div class="ss">Running via ${esc(b.cloud)} with your key. Every cloud reply is badged.</div></div>
+    <div class="acts"><button class="btn" data-a="or-open">Change key or model</button><button class="btn btn-text" data-a="or-local">Switch to local</button></div>`;
+  return `<span style="color:var(--muted)">${icon("cloud", 22)}</span><div class="grow"><div class="tt">Use a cloud model with your own key</div>
+    <div class="ss">OpenRouter gives you frontier models (Claude, GPT, Llama and more). Reasoning then leaves this Mac and is badged. Off by default.</div></div>
+    <div class="acts"><button class="btn" data-a="or-open">Add OpenRouter key</button></div>`;
+}
+function renderOrForm() {
+  return `<span style="color:var(--muted)">${icon("cloud", 22)}</span><div class="grow"><div class="tt">Use a cloud model (OpenRouter)</div>
+    <div class="ss">Paste your key (<code>sk-or-v1-...</code>). It is checked, then stored only in the macOS Keychain. Get one at openrouter.ai/keys.</div>
+    <div style="display:flex;gap:8px;margin-top:10px"><input class="input" id="or-key" type="password" placeholder="sk-or-v1-..." autocomplete="off" spellcheck="false" style="flex:1">
+      <button class="btn" data-a="or-validate">Validate</button><button class="btn btn-text" data-a="or-close">Cancel</button></div>
+    <div id="or-body" style="margin-top:10px"></div></div>`;
+}
+function orPickHtml(v) {
+  const label = v && v.label ? ` (${esc(v.label)})` : "";
+  const has = orModels && orModels.length;
+  const def = has && orModels.some((m) => m.id === OR_DEFAULT) ? OR_DEFAULT : (has ? orModels[0].id : OR_DEFAULT);
+  const picker = has
+    ? `<select class="input" id="or-model" style="flex:1">${orModels.map((m) => `<option value="${esc(m.id)}" ${m.id === def ? "selected" : ""}>${esc(m.id)}</option>`).join("")}</select>`
+    : `<input class="input" id="or-model" style="flex:1" value="${esc(OR_DEFAULT)}" placeholder="model id, e.g. ${esc(OR_DEFAULT)}">`;
+  return `<div class="ss" style="color:var(--mint)">Key works${label}. Pick the model to reason with:</div>
+    <div style="display:flex;gap:8px;margin-top:6px">${picker}<button class="btn btn-primary" data-a="or-use">Use this model</button></div>
+    <div class="ss" style="margin-top:6px">The default is a strong open-weight model. Switch any time.</div>`;
 }
 let brainErr = "";
 
@@ -288,8 +316,28 @@ $("#main").addEventListener("click", async (e) => {
     else if (a === "mailclient") { await api("/api/config", { email_client: b.dataset.v }); await loadState(); show(tab); }
     else if (a === "openhandy") { await api("/api/onboarding/open", { target: "handy" }); }
     else if (a === "recheck") { b.disabled = true; await loadState(); b.disabled = false; }
+    else if (a === "or-open") { orOpen = true; orModels = null; $("#cloudrow").innerHTML = renderOrForm(); const k = $("#or-key"); if (k) k.focus(); }
+    else if (a === "or-close") { orOpen = false; orModels = null; updateBrain(); }
+    else if (a === "or-validate") {
+      const key = ($("#or-key").value || "").trim(); const body = $("#or-body");
+      b.disabled = true; body.innerHTML = `<div class="ss">Checking the key with OpenRouter...</div>`;
+      const v = await api("/api/brain/openrouter/validate", { key });
+      if (!v.ok) { body.innerHTML = `<div class="err">${esc(v.error || "That key did not work.")}</div>`; b.disabled = false; return; }
+      body.innerHTML = `<div class="ss">Key works. Loading models...</div>`;
+      const r = await api("/api/brain/openrouter/models", { key });
+      orModels = r.models || [];
+      body.innerHTML = orPickHtml(v); b.disabled = false;
+    }
+    else if (a === "or-use") {
+      const key = ($("#or-key").value || "").trim(); const sel = $("#or-model");
+      const model = (sel && sel.value || OR_DEFAULT).trim();
+      b.disabled = true; await api("/api/brain/openrouter/use", { key, model });
+      orOpen = false; orModels = null; await loadState();
+    }
+    else if (a === "or-local") { b.disabled = true; await api("/api/brain/local", {}); orOpen = false; await loadState(); }
   } catch (err) {
     if (a === "use" || a === "rmyes") { brainErr = err.message; updateBrain(); await loadState(); }
+    else if (a && a.indexOf("or-") === 0) { if (b) b.disabled = false; const body = $("#or-body"); if (body) body.innerHTML = `<div class="err">${esc(err.message)}</div>`; else toast(err.message); }
     else if (a === "logtoggle") $("#logerr").textContent = err.message;
     else if (a === "mailclient") { const m = $("#mailerr"); if (m) m.textContent = err.message; }
     else if (a === "openhandy") $("#hkerr").textContent = err.message;

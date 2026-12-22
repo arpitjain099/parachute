@@ -243,6 +243,50 @@ def keychain_set_prompt(service: str, account: str) -> bool:
     return False
 
 
+def keychain_set(service: str, account: str, secret: str) -> bool:
+    """Store a secret passed directly, for the GUI key flow where the value arrives
+    over the loopback HTTP API rather than an interactive prompt. Returns True if saved.
+
+    Prefers the `keyring` package so the secret never becomes a process argument;
+    falls back to the platform store. An empty account or secret is a no-op."""
+    secret = (secret or "").strip()
+    if not account or not secret:
+        return False
+    # keyring first on either platform (Keychain on macOS, Credential Manager on Windows):
+    # no value on the command line, so it never shows up in a process list.
+    try:
+        import keyring
+
+        keyring.set_password(service, account, secret)
+        if keychain_get(service, account) == secret:
+            return True
+    except ImportError:
+        pass
+    except Exception:
+        pass
+    if IS_MAC:
+        # Fallback: the security CLI takes the value as an argument (a brief ps exposure).
+        # Acceptable here because the call is local and single user, and keyring above
+        # avoids it whenever that package is installed.
+        try:
+            res = subprocess.run(
+                ["security", "add-generic-password", "-U", "-s", service, "-a", account, "-w", secret],
+                capture_output=True, text=True, timeout=5,
+            )
+        except (OSError, subprocess.SubprocessError):
+            return False
+        return res.returncode == 0 and keychain_get(service, account) == secret
+    if IS_WINDOWS:
+        try:
+            if _win_cred_write(_win_cred_target(service, account), account, secret):
+                return keychain_get(service, account) == secret
+        except Exception:
+            return False
+        return False
+    _unsupported("keychain_set")
+    return False
+
+
 # --- opening things ------------------------------------------------------
 
 def open_url(url: str, timeout: float = 15) -> None:

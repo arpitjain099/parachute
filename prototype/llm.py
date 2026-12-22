@@ -19,6 +19,69 @@ from typing import Any, Dict, List, Optional
 from .agent_types import ToolCall
 from .tool_specs import SPECS_BY_NAME, ToolSpec
 
+# OpenRouter: a hosted OpenAI-compatible gateway, used only when the user opts into
+# cloud reasoning. The helpers below back the one-paste GUI key flow (validate, then
+# list models). They are reached only from the explicit OpenRouter setup paths.
+OPENROUTER_API = "https://openrouter.ai/api/v1"
+OPENROUTER_DEFAULT_MODEL = "qwen/qwen3-235b-a22b-2507"
+
+
+def _openrouter_get(path: str, key: str, timeout: float = 10) -> Any:
+    req = urllib.request.Request(OPENROUTER_API + path)
+    key = (key or "").strip()
+    if key:
+        req.add_header("Authorization", f"Bearer {key}")
+    req.add_header("X-Title", "Parachute")
+    with urllib.request.build_opener().open(req, timeout=timeout) as resp:
+        return json.loads(resp.read().decode())
+
+
+def validate_openrouter_key(key: str, timeout: float = 10) -> Dict[str, Any]:
+    """Check an OpenRouter key live against GET /key. Returns a dict the GUI shows as is:
+    {"ok": True, "label", "limit_remaining", "is_free_tier"} or {"ok": False, "error"}."""
+    key = (key or "").strip()
+    if not key:
+        return {"ok": False, "error": "Paste your OpenRouter key first."}
+    if not key.startswith("sk-or-"):
+        return {"ok": False, "error": "That is not an OpenRouter key (they start with sk-or-). "
+                                      "Create one at openrouter.ai/keys."}
+    try:
+        data = _openrouter_get("/key", key, timeout)
+    except urllib.error.HTTPError as e:
+        detail = e.read().decode(errors="replace")[:200]
+        if e.code in (401, 403):
+            return {"ok": False, "error": "OpenRouter rejected that key. Check it, or create a new one at openrouter.ai/keys."}
+        if e.code == 402:
+            return {"ok": False, "error": "That key is out of credit. Add some at openrouter.ai, then try again."}
+        return {"ok": False, "error": f"OpenRouter returned an error ({e.code}). {detail}".strip()}
+    except (urllib.error.URLError, socket.timeout, TimeoutError):
+        return {"ok": False, "error": "Could not reach openrouter.ai. Check your internet connection and try again."}
+    except ValueError:
+        return {"ok": False, "error": "OpenRouter sent a response that was not JSON. Try again."}
+    d = data.get("data", data) if isinstance(data, dict) else {}
+    d = d if isinstance(d, dict) else {}
+    return {"ok": True, "label": d.get("label") or "", "limit_remaining": d.get("limit_remaining"),
+            "is_free_tier": bool(d.get("is_free_tier"))}
+
+
+def openrouter_models(key: str = "", tools_only: bool = True, timeout: float = 10) -> List[Dict[str, Any]]:
+    """Models for the GUI picker as [{"id", "name", "prompt_price"}]. Tool-capable only by
+    default, because the agent needs tool calling. Best effort: returns [] on any failure."""
+    path = "/models" + ("?supported_parameters=tools" if tools_only else "")
+    try:
+        data = _openrouter_get(path, key, timeout)
+    except Exception:
+        return []
+    out: List[Dict[str, Any]] = []
+    for m in (data.get("data") or []):
+        mid = (m.get("id") or "").strip()
+        if not mid or mid.startswith("~"):  # skip rolling aliases; the picker wants pinnable ids
+            continue
+        pricing = m.get("pricing") or {}
+        out.append({"id": mid, "name": m.get("name") or mid, "prompt_price": pricing.get("prompt")})
+    out.sort(key=lambda x: x["id"])
+    return out
+
 
 class LlmError(Exception):
     """Failure the user can act on; message is shown as is."""
