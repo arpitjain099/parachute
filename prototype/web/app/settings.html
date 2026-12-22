@@ -19,6 +19,9 @@
   .ver { margin-top: 8px; text-align: center; font-size: 11px; color: var(--muted); }
   .ver-link { margin-top: 8px; display: block; width: 100%; padding: 8px 10px; border-radius: 10px; background: rgba(122,240,200,0.10); border: 1px solid #7af0c8; color: var(--text); font-size: 12px; font-weight: 600; cursor: pointer; text-align: center; }
   .ver-link:hover { background: rgba(122,240,200,0.18); }
+  .ver-check { margin-top: 4px; display: block; width: 100%; background: none; border: none; color: var(--muted); font-size: 11px; cursor: pointer; text-align: center; text-decoration: underline; }
+  .ver-check:hover { color: var(--text); }
+  .ver-check:disabled { cursor: default; text-decoration: none; opacity: 0.7; }
   .star-link svg { color: #ffd34d; flex: none; }
   .dot { width: 8px; height: 8px; border-radius: 4px; background: var(--mint); flex: none; }
   .dot.blue { background: var(--blue); }
@@ -83,7 +86,7 @@ const TABS = [
   ["memory", "Memory", "bulb"], ["brain", "Brain", "brain"], ["skills", "Skills", "list"],
   ["safety", "Safety and privacy", "shield"], ["hotkeys", "Hotkeys", "keys"], ["status", "Status", "pulse"],
 ];
-let tab = (location.hash.slice(1) || "memory"), st = null, mem = null, stErr = "", memErr = "", addErr = "", confirmRm = "", logOn = null, ver = null;
+let tab = (location.hash.slice(1) || "memory"), st = null, mem = null, stErr = "", memErr = "", addErr = "", confirmRm = "", logOn = null, ver = null, verChecking = false, verMsg = "";
 let orOpen = false, orModels = null, orProviders = null, orProvider = "openrouter";
 const OR_DEFAULT = "qwen/qwen3-235b-a22b-2507";
 if (!TABS.some((t) => t[0] === tab)) tab = "memory";
@@ -110,7 +113,9 @@ function renderNav() {
 function verHtml() {
   if (!ver || !ver.version) return "";
   if (ver.update_available) return `<button class="ver-link" data-a="update" type="button" title="Download the new version">Update available: v${esc(ver.latest)} \u2192</button>`;
-  return `<div class="ver">v${esc(ver.version)}${ver.checked ? " \u00B7 up to date" : ""}</div>`;
+  const line = verMsg || `v${esc(ver.version)}${ver.checked ? " \u00B7 up to date" : ""}`;
+  return `<div class="ver">${esc(line)}</div>`
+    + `<button class="ver-check" data-a="checkupd" type="button"${verChecking ? " disabled" : ""}>${verChecking ? "Checking..." : "Check for updates"}</button>`;
 }
 async function loadVersion() {
   try { ver = await api("/api/version"); } catch (e) { ver = null; }
@@ -312,6 +317,14 @@ function show(id) {
 $("#nav").addEventListener("click", (e) => {
   if (e.target.closest("[data-star]")) { api("/api/repo/open").catch(() => {}); return; }
   if (e.target.closest('[data-a="update"]')) { api("/api/update/open").catch(() => {}); return; }
+  if (e.target.closest('[data-a="checkupd"]')) {
+    verChecking = true; verMsg = ""; renderNav();
+    api("/api/update/check", {})
+      .then((r) => { ver = r; verMsg = (!r.update_available && !r.checked) ? "Offline, couldn't check" : ""; })
+      .catch(() => { verMsg = "Couldn't check"; })
+      .finally(() => { verChecking = false; renderNav(); });
+    return;
+  }
   const b = e.target.closest("[data-tab]"); if (b) { show(b.dataset.tab); }
 });
 

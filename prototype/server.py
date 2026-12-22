@@ -43,12 +43,13 @@ def _ver_tuple(s: str):
     return tuple(nums) if nums else (0,)
 
 
-def check_update(timeout: float = 4.0) -> Dict[str, Any]:
-    """Ask GitHub for the newest release and compare it to this build. Cached for an hour.
+def check_update(timeout: float = 4.0, force: bool = False) -> Dict[str, Any]:
+    """Ask GitHub for the newest release and compare it to this build. Cached for an hour,
+    unless force is set (a user pressing "check for updates" wants a fresh answer).
     Offline (the normal case for this app), it just reports the current version, no error."""
     now = time.time()
     cached = _update_cache.get("data")
-    if cached is not None and now - float(_update_cache.get("at", 0)) < 3600:
+    if not force and cached is not None and now - float(_update_cache.get("at", 0)) < 3600:
         return cached
     data = {"version": APP_VERSION, "latest": "", "update_available": False, "checked": False,
             "url": f"https://github.com/{RELEASES_REPO}/releases"}
@@ -536,6 +537,9 @@ class SettingsAPI:
             else:
                 self.service.submit(text, interrupt=False, force=True)
             return 200, {"ok": True}
+        if path == "/api/update/check":
+            # A fresh check, cache bypassed, for the "check for updates" button.
+            return 200, check_update(force=True)
         if path == "/api/update/open":
             # Open the releases page so the user can download a newer build (the app is not self-updating yet).
             try:

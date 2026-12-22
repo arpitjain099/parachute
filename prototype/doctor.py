@@ -34,6 +34,14 @@ def _get(url: str, timeout: float = 3) -> Any:
         return json.loads(r.read().decode())
 
 
+def _ollama_installed() -> bool:
+    """True if the ollama binary exists. Checks PATH and the usual install paths,
+    because a GUI-launched app does not inherit the shell PATH (no /opt/homebrew/bin)."""
+    if shutil.which("ollama"):
+        return True
+    return any(os.path.exists(p) for p in ("/opt/homebrew/bin/ollama", "/usr/local/bin/ollama"))
+
+
 def ollama_models(base_url: str) -> List[str]:
     root = base_url.rstrip("/")
     root = root[: -len("/v1")] if root.endswith("/v1") else root
@@ -63,17 +71,20 @@ def run_checks(cfg: Dict[str, Any]) -> List[Check]:
                        "" if key else "No API key in Keychain. Run: ./va use-openrouter"))
     else:
         if ":11434" in base:
-            if not shutil.which("ollama"):
-                checks.append((FAIL, "Ollama", "not installed", "Run: ./va setup  (or: brew install ollama)"))
-            else:
-                try:
-                    models = ollama_models(base)
-                    want = cfg["llm"]["model"]
-                    have = any(m == want or m == want + ":latest" for m in models)
-                    checks.append((OK if have else FAIL, "Local model", f"{want} " + ("installed" if have else "not downloaded"),
-                                   "" if have else f"Run: ollama pull {want}"))
-                except Exception:
-                    checks.append((FAIL, "Ollama", "installed but not running", "Run: brew services start ollama"))
+            # A reachable tags endpoint proves Ollama is installed and running, so trust
+            # that over shutil.which: the menu-bar app launches with the GUI PATH, which
+            # usually omits /opt/homebrew/bin, and would miss a Homebrew install.
+            try:
+                models = ollama_models(base)
+                want = cfg["llm"]["model"]
+                have = any(m == want or m == want + ":latest" for m in models)
+                checks.append((OK if have else FAIL, "Local model", f"{want} " + ("installed" if have else "not downloaded"),
+                               "" if have else f"Run: ollama pull {want}"))
+            except Exception:
+                if _ollama_installed():
+                    checks.append((FAIL, "Ollama", "installed but not running", "Run: ollama serve  (or: brew services start ollama)"))
+                else:
+                    checks.append((FAIL, "Ollama", "not installed", "Run: ./va setup  (or: brew install ollama)"))
         else:
             try:
                 _get(base.rstrip("/") + "/models")

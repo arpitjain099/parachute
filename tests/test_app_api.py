@@ -444,3 +444,52 @@ def test_version_endpoint_reports_the_running_build(server, monkeypatch):
     assert out["version"] == server_mod.APP_VERSION
     assert out["update_available"] is True
     assert out["latest"] == "9.9.9"
+
+
+def test_update_check_endpoint_bypasses_the_cache(server, monkeypatch):
+    import prototype.server as server_mod
+
+    seen = {}
+
+    def fake_check(timeout=4.0, force=False):
+        seen["force"] = force
+        return {"version": "0.1.0", "latest": "0.2.0", "update_available": True,
+                "checked": True, "url": "u"}
+
+    monkeypatch.setattr(server_mod, "check_update", fake_check)
+    port, _ = server
+    code, out = call(port, "/api/update/check", {})
+    assert code == 200
+    assert seen["force"] is True
+    assert out["update_available"] is True
+
+
+def test_doctor_detects_a_reachable_ollama_even_when_not_on_path(monkeypatch):
+    from prototype import doctor
+    cfg = {"server": {"port": 8765},
+           "llm": {"base_url": "http://127.0.0.1:11434/v1", "model": "qwen3:4b-instruct"}}
+    # Endpoint answers with the wanted model; PATH has no ollama (the menu-bar app case).
+    monkeypatch.setattr(doctor, "ollama_models", lambda base: ["qwen3:4b-instruct"])
+    monkeypatch.setattr(doctor, "_ollama_installed", lambda: False)
+    monkeypatch.setattr(doctor.config_mod, "llm_destination", lambda cfg: None)
+    rows = {name: (status, detail) for status, name, detail, _fix in doctor.run_checks(cfg)}
+    assert "Ollama" not in rows  # no false "not installed"
+    assert rows["Local model"][0] == doctor.OK
+    assert "installed" in rows["Local model"][1]
+
+
+def test_doctor_separates_not_installed_from_not_running(monkeypatch):
+    from prototype import doctor
+    cfg = {"server": {"port": 8765},
+           "llm": {"base_url": "http://127.0.0.1:11434/v1", "model": "qwen3:4b-instruct"}}
+    monkeypatch.setattr(doctor, "ollama_models",
+                        lambda base: (_ for _ in ()).throw(OSError("refused")))
+    monkeypatch.setattr(doctor.config_mod, "llm_destination", lambda cfg: None)
+
+    monkeypatch.setattr(doctor, "_ollama_installed", lambda: True)
+    rows = {name: detail for _s, name, detail, _f in doctor.run_checks(cfg)}
+    assert rows["Ollama"] == "installed but not running"
+
+    monkeypatch.setattr(doctor, "_ollama_installed", lambda: False)
+    rows = {name: detail for _s, name, detail, _f in doctor.run_checks(cfg)}
+    assert rows["Ollama"] == "not installed"
