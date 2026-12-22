@@ -2,6 +2,7 @@
 import json
 import shutil
 import subprocess
+import sys
 import threading
 import time
 import urllib.error
@@ -132,6 +133,7 @@ def handy_dir(tmp_path, monkeypatch):
     return d
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Handy transcription hooks are a macOS shell feature")
 def test_hook_swallows_commands_and_passes_dictation(handy_dir):
     handy.install_hook()
     assert handy.hook_status() == "ok"
@@ -142,6 +144,7 @@ def test_hook_swallows_commands_and_passes_dictation(handy_dir):
     assert run_hook(handy.HOOK, "-n") == "-n"
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Handy transcription hooks are a macOS shell feature")
 def test_hook_keeps_users_existing_hook(handy_dir):
     handy.HOOK.parent.mkdir()
     handy.HOOK.write_text("#!/bin/sh\ntr a-z A-Z\n")

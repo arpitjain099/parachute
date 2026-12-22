@@ -170,7 +170,7 @@ class FakeHands(MemoryToolsMixin):
         return {"count": len(files), "files": files}
 
     def list_folder(self, path: str, older_than_days: Optional[int] = None, sort: str = "newest") -> Dict[str, Any]:
-        folder = str(expand_path(path)).replace(str(expand_path("~")), "~", 1)
+        folder = str(expand_path(path)).replace(str(expand_path("~")), "~", 1).replace("\\", "/")
         if folder not in FAKE_FILES:
             raise ToolError(f"{path} is not a folder")
         items = [{"path": f"{folder}/{n}", "kind": k, "age_days": a} for n, k, a in FAKE_FILES[folder]
@@ -228,7 +228,7 @@ class FakeHands(MemoryToolsMixin):
         home = str(expand_path("~"))
         known = {f"{folder}/{n}" for folder, items in FAKE_FILES.items() for n, _, _ in items}
         for a in att:
-            if str(expand_path(a)).replace(home, "~", 1) not in known:
+            if str(expand_path(a)).replace(home, "~", 1).replace("\\", "/") not in known:
                 raise ToolError(f"{a} doesn't exist")
         names = ", ".join(a.rsplit("/", 1)[-1] for a in att)
         return f"Draft to {to} is open" + (f" with {names} attached." if att else ".")

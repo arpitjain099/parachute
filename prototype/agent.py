@@ -103,8 +103,11 @@ class Agent:
         return self._apps
 
     def today(self) -> str:
+        # %-d and %-I are glibc-only and raise on Windows, so build the no-leading-zero
+        # day and 12-hour parts directly and keep the rest in strftime.
         n = self.now()
-        return n.strftime("%A, %B %-d, %Y (%Y-%m-%d), %-I:%M %p")
+        hour12 = n.hour % 12 or 12
+        return n.strftime(f"%A, %B {n.day}, %Y (%Y-%m-%d), {hour12}:%M %p")
 
     def no_think(self, prompt: str) -> str:
         # Qwen3 hybrid models think by default; the soft switch turns it off.

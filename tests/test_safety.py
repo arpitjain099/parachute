@@ -3,6 +3,7 @@ file guards."""
 import json
 import os
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -96,6 +97,7 @@ def test_unknown_tool_is_rejected():
         validate(ToolCall("rm_rf", {}))
 
 
+@pytest.mark.skipif(sys.platform != "darwin", reason="AppleScript (osascript) is macOS only")
 @pytest.mark.parametrize("payload", [
     '"; do shell script "touch /tmp/va-pwned" --',
     "-e",

@@ -1,6 +1,7 @@
 """Email attachments: what may leave the Mac, when the user is asked, and that the
 Chrome bridge only ever passes base64 into the page."""
 import re
+import sys
 from pathlib import Path
 
 import pytest
@@ -122,6 +123,7 @@ def test_model_path_can_attach_what_it_found():
     assert rec.seen and rec.seen[0][0].args["attachments"] == ["~/Documents/taxes-2025.pdf"]
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason='filename uses " and < , which are illegal in Windows file names')
 def test_chrome_bridge_passes_only_base64(tmp_path, monkeypatch):
     home = tmp_path / "home"
     (home / "Downloads").mkdir(parents=True)

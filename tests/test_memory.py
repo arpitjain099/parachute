@@ -2,6 +2,7 @@
 import json
 import os
 import stat
+import sys
 import threading
 import urllib.request
 from datetime import datetime
@@ -104,10 +105,14 @@ def test_profile_and_people_with(store):
 
 def test_file_is_private_and_atomic(store):
     store.remember("me", "name", "Arpit")
-    mode = stat.S_IMODE(os.stat(store.path).st_mode)
-    assert mode == 0o600
+    # Windows has no POSIX file mode: os.chmod cannot set 0o600 there, and privacy comes from
+    # the per-user profile directory's ACL instead. Check the mode only where it is meaningful.
+    posix_mode = sys.platform != "win32"
+    if posix_mode:
+        assert stat.S_IMODE(os.stat(store.path).st_mode) == 0o600
     store.remember("me", "name", "Arpit J")
-    assert stat.S_IMODE(os.stat(store.path).st_mode) == 0o600
+    if posix_mode:
+        assert stat.S_IMODE(os.stat(store.path).st_mode) == 0o600
     assert [p.name for p in store.path.parent.iterdir()] == ["memory.json"]  # no temp files left behind
     assert json.loads(store.path.read_text())["entries"][0]["value"] == "Arpit J"
 
