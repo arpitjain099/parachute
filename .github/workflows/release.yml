@@ -26,7 +26,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-14      # Apple Silicon: produces the aarch64 .dmg
+          - os: macos-latest  # Apple Silicon: produces the aarch64 .dmg
           - os: windows-latest # x86-64: produces the NSIS -setup.exe
     runs-on: ${{ matrix.os }}
     steps:
