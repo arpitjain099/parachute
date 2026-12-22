@@ -30,6 +30,7 @@ swiftc -O -o "$WORK/va-listen" prototype/helpers/listen.swift
   --paths . \
   --collect-submodules prototype \
   --collect-data dateparser \
+  --collect-data certifi \
   --add-data "$PWD/prototype/applescript:prototype/applescript" \
   --add-data "$PWD/prototype/prompts:prototype/prompts" \
   --add-data "$PWD/prototype/web:prototype/web" \

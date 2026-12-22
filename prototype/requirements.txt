@@ -1,3 +1,6 @@
 # Pinned. Installed by scripts/setup.sh into .venv (uv, Python 3.12).
 dateparser==1.5.1
 pytest==9.2.0
+# CA bundle: the frozen app has no system cert path, so HTTPS (update check, cloud
+# model providers) needs this. server_entry.py points ssl at it.
+certifi==2026.11.20

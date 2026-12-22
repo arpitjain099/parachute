@@ -34,7 +34,7 @@ from .config import HANDY_MARKER, LOG_DIR
 from .live import LiveState
 from .text import CANCEL_PHRASES
 
-APP_VERSION = "0.1.1"  # kept in step with app/src-tauri/tauri.conf.json
+APP_VERSION = "0.1.2"  # kept in step with app/src-tauri/tauri.conf.json
 RELEASES_REPO = "arpitjain099/parachute"
 _update_cache: Dict[str, Any] = {"at": 0.0, "data": None}
 

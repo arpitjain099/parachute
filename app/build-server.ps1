@@ -44,6 +44,7 @@ $listen = Join-Path $root "prototype\bin\va-listen.exe"
   --paths . `
   --collect-submodules prototype `
   --collect-data dateparser `
+  --collect-data certifi `
   --add-data "$root\prototype\prompts;prototype\prompts" `
   --add-data "$root\prototype\web;prototype\web" `
   --add-data "$root\prototype\skills\gmail_rows.js;prototype\skills" `
