@@ -1,6 +1,6 @@
 # Windows Port Plan: Parachute (screen-dictate-software)
 
-Read-only audit of `/Users/arpitjain/Downloads/screen-dictate-software`. No files were changed.
+Notes toward a Windows port.
 
 Parachute is a local voice-control agent for macOS: a Tauri menu-bar shell (Rust) wraps a
 Python HTTP server; the server runs an agent loop against a local OpenAI-compatible LLM
