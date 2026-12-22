@@ -1,5 +1,9 @@
 """App control through accessibility: the safety rules and the agent loop around it."""
 
+import sys
+
+import pytest
+
 from prototype import ui_control
 from prototype.agent import Agent
 from prototype.agent_types import ToolCall
@@ -122,6 +126,7 @@ def test_mac_cua_from_a_checkout_or_a_binary(tmp_path, monkeypatch):
     assert ui_control.find_mac_cua({"ui": {"mac_cua": str(tmp_path / "nothing")}}) == [str(binary)]
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="macOS va-mac-cua discovery; Windows uses va-uia.exe (see test_windows_branch_resolves_va_uia)")
 def test_the_app_finds_mac_cua_next_to_the_frozen_server(tmp_path, monkeypatch):
     monkeypatch.delenv("VA_MAC_CUA", raising=False)
     server = _exe(tmp_path / "voice-agent-server")

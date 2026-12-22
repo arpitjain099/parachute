@@ -2,6 +2,7 @@
 reading the inbox, newest/oldest file, and multi-part commands. All on the fake
 backend, so no model ever sees these utterances."""
 import pytest
+import sys
 
 from prototype.agent import Agent
 from prototype.fakes import FakeHands
@@ -634,6 +635,7 @@ def _mac_runs(monkeypatch, text, replies=()):
     return [a for a in launched if a[:1] == ["open"]]
 
 
+@pytest.mark.skipif(sys.platform != "darwin", reason="exercises the real macOS tool layer: open -a and /Applications resolution")
 def test_site_opens_in_the_browser_just_opened(monkeypatch):
     from prototype.agent_types import ToolCall
     from prototype.llm import LlmReply
@@ -647,6 +649,7 @@ def test_site_opens_in_the_browser_just_opened(monkeypatch):
     assert runs[-1] == ["open", "-a", "Safari", "https://facebook.com"]
 
 
+@pytest.mark.skipif(sys.platform != "darwin", reason="exercises the real macOS tool layer: open -a and /Applications resolution")
 def test_site_opens_in_the_browser_named(monkeypatch):
     from prototype.agent_types import ToolCall
     from prototype.llm import LlmReply

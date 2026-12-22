@@ -88,11 +88,17 @@ def _scan_app_paths() -> Dict[str, str]:
 
 def installed_apps(dirs: Optional[Iterable[Path]] = None) -> Dict[str, str]:
     """All discovered apps as name -> launch target. Start Menu shortcuts win over
-    App Paths entries when a name collides, because their display names are nicer."""
-    dir_list = list(dirs) if dirs is not None else start_menu_dirs()
+    App Paths entries when a name collides, because their display names are nicer.
+
+    When explicit dirs are passed, only those directories are scanned: the registry
+    App Paths key is a system-wide source that belongs to the default scan, not to a
+    caller that named its own directories (a test fixture, say). Mixing it in would
+    return the live machine's apps regardless of the dirs given."""
+    if dirs is not None:
+        return _scan_shortcuts(list(dirs))
     out: Dict[str, str] = {}
     out.update(_scan_app_paths())
-    out.update(_scan_shortcuts(dir_list))
+    out.update(_scan_shortcuts(start_menu_dirs()))
     return out
 
 
