@@ -16,6 +16,9 @@
   .side-card .t { display: flex; align-items: center; gap: 8px; color: var(--text); font-weight: 600; font-size: 13px; margin-bottom: 4px; }
   .star-link { margin-top: 8px; display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; padding: 10px 12px; border-radius: 12px; background: var(--raised); border: 1px solid var(--line); color: var(--text); font-size: 13px; font-weight: 600; cursor: pointer; transition: border-color .15s ease, background .15s ease; }
   .star-link:hover { border-color: #7af0c8; background: rgba(122,240,200,0.08); }
+  .ver { margin-top: 8px; text-align: center; font-size: 11px; color: var(--muted); }
+  .ver-link { margin-top: 8px; display: block; width: 100%; padding: 8px 10px; border-radius: 10px; background: rgba(122,240,200,0.10); border: 1px solid #7af0c8; color: var(--text); font-size: 12px; font-weight: 600; cursor: pointer; text-align: center; }
+  .ver-link:hover { background: rgba(122,240,200,0.18); }
   .star-link svg { color: #ffd34d; flex: none; }
   .dot { width: 8px; height: 8px; border-radius: 4px; background: var(--mint); flex: none; }
   .dot.blue { background: var(--blue); }
@@ -80,7 +83,7 @@ const TABS = [
   ["memory", "Memory", "bulb"], ["brain", "Brain", "brain"], ["skills", "Skills", "list"],
   ["safety", "Safety and privacy", "shield"], ["hotkeys", "Hotkeys", "keys"], ["status", "Status", "pulse"],
 ];
-let tab = (location.hash.slice(1) || "memory"), st = null, mem = null, stErr = "", memErr = "", addErr = "", confirmRm = "", logOn = null;
+let tab = (location.hash.slice(1) || "memory"), st = null, mem = null, stErr = "", memErr = "", addErr = "", confirmRm = "", logOn = null, ver = null;
 let orOpen = false, orModels = null, orProviders = null, orProvider = "openrouter";
 const OR_DEFAULT = "qwen/qwen3-235b-a22b-2507";
 if (!TABS.some((t) => t[0] === tab)) tab = "memory";
@@ -101,7 +104,17 @@ function renderNav() {
     : `<div class="t"><span class="dot"></span>Running on this Mac</div>${esc(b.model)}. Nothing leaves this Mac.`;
   $("#nav").innerHTML = TABS.map(([id, label, ic]) => `<button class="tab" data-tab="${id}" ${id === tab ? 'aria-current="page"' : ""}>${icon(ic, 18)}${esc(label)}</button>`).join("")
     + `<div class="side-card">${stErr ? `<span class="err">${esc(stErr)}</span>` : card}</div>`
-    + `<button class="star-link" data-star type="button" aria-label="Star Parachute on GitHub"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2l2.9 6.26 6.1.53-4.63 4.01 1.39 5.96L12 15.6 6.24 18.76l1.39-5.96L3 8.79l6.1-.53L12 2z"/></svg>Star us on GitHub</button>`;
+    + `<button class="star-link" data-star type="button" aria-label="Star Parachute on GitHub"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2l2.9 6.26 6.1.53-4.63 4.01 1.39 5.96L12 15.6 6.24 18.76l1.39-5.96L3 8.79l6.1-.53L12 2z"/></svg>Star us on GitHub</button>`
+    + verHtml();
+}
+function verHtml() {
+  if (!ver || !ver.version) return "";
+  if (ver.update_available) return `<button class="ver-link" data-a="update" type="button" title="Download the new version">Update available: v${esc(ver.latest)} \u2192</button>`;
+  return `<div class="ver">v${esc(ver.version)}${ver.checked ? " \u00B7 up to date" : ""}</div>`;
+}
+async function loadVersion() {
+  try { ver = await api("/api/version"); } catch (e) { ver = null; }
+  renderNav();
 }
 
 /* ---------- Memory ---------- */
@@ -298,6 +311,7 @@ function show(id) {
 
 $("#nav").addEventListener("click", (e) => {
   if (e.target.closest("[data-star]")) { api("/api/repo/open").catch(() => {}); return; }
+  if (e.target.closest('[data-a="update"]')) { api("/api/update/open").catch(() => {}); return; }
   const b = e.target.closest("[data-tab]"); if (b) { show(b.dataset.tab); }
 });
 
@@ -393,6 +407,7 @@ async function loadState() {
 }
 
 show(tab);
+loadVersion();
 let stateTimer = 0;
 (function loop() {
   loadState().finally(() => { stateTimer = setTimeout(loop, downloadsRunning() ? 1000 : 6000); });

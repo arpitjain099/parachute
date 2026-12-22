@@ -427,3 +427,20 @@ def test_provider_use_custom_requires_a_base_url(server, monkeypatch):
     code, out = call(port, "/api/brain/provider/use", {"provider": "custom", "key": "k", "model": "m"})
     assert code == 400 and "base url" in out["error"].lower()
     assert service.cfg["llm"]["base_url"] == before
+
+
+def test_version_endpoint_reports_the_running_build(server, monkeypatch):
+    import prototype.server as server_mod
+
+    # Pretend GitHub published a newer release so update_available flips on without a network call.
+    monkeypatch.setattr(server_mod, "_update_cache", {})
+    monkeypatch.setattr(server_mod, "check_update",
+                        lambda timeout=4.0: {"version": server_mod.APP_VERSION, "latest": "9.9.9",
+                                             "update_available": True, "checked": True,
+                                             "url": "https://github.com/arpitjain099/parachute/releases/tag/v9.9.9"})
+    port, _ = server
+    code, out = call(port, "/api/version")
+    assert code == 200
+    assert out["version"] == server_mod.APP_VERSION
+    assert out["update_available"] is True
+    assert out["latest"] == "9.9.9"
