@@ -18,6 +18,7 @@
 // The client is strictly serial (one request at a time under a lock), so we handle one
 // line at a time and never pipeline.
 
+using System.IO;
 using System.Text;
 using System.Text.Json;
 
