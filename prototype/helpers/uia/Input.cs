@@ -163,8 +163,8 @@ internal static class Input
         Send(down, up);
     }
 
-    private static void KeyDown(ushort vk) => Send(NewKeybd(vk, 0, 0));
-    private static void KeyUp(ushort vk) => Send(NewKeybd(vk, 0, KEYEVENTF_KEYUP));
+    private static void KeyDown(ushort vk) => Send(NewKeybd(vk, '\0', 0));
+    private static void KeyUp(ushort vk) => Send(NewKeybd(vk, '\0', KEYEVENTF_KEYUP));
     private static void KeyTap(ushort vk, bool _) { KeyDown(vk); KeyUp(vk); }
 
     private static void MouseButton(uint flags)
