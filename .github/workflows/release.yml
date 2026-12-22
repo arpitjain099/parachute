@@ -72,6 +72,7 @@ jobs:
 
       - name: Build the app
         working-directory: app
+        shell: bash
         env:
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
@@ -81,6 +82,12 @@ jobs:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
           npm ci
+          # Without a real Apple certificate secret the macOS bundler still tries to
+          # import an empty .p12 and fails. Drop the signing vars when no cert is set
+          # so the build produces an unsigned .dmg instead of erroring.
+          if [ -z "${APPLE_CERTIFICATE:-}" ]; then
+            unset APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID
+          fi
           npm run tauri build
 
       - name: Collect installers
