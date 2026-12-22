@@ -26,7 +26,14 @@ if (Have uv) {
 
 # Optional Windows capability packages. Each has a fallback, so these are not required, but
 # they unlock Credential Manager, the Recycle Bin, Explorer selection, volume and toasts.
-& $venvPy -m pip install keyring send2trash pywin32 pycaw comtypes win10toast
+# setuptools is listed because win10toast imports pkg_resources at import time, which is
+# gone from recent Python unless setuptools is present. Install through uv when available:
+# a uv-created venv has no pip, so `& $venvPy -m pip` fails with "No module named pip".
+if (Have uv) {
+  uv pip install --python $venvPy keyring send2trash pywin32 pycaw comtypes win10toast setuptools
+} else {
+  & $venvPy -m pip install keyring send2trash pywin32 pycaw comtypes win10toast setuptools
+}
 
 Write-Host ""
 Write-Host "Python environment ready."

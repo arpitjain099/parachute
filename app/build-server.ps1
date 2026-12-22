@@ -13,12 +13,19 @@ if (-not (Test-Path $py)) { throw "Run scripts\setup.ps1 first (it creates .venv
 # pip, so prefer `uv pip install` (as build-server.sh does); fall back to pip only
 # when uv is absent. Verify afterwards so a failed install stops here with a clear
 # message instead of a confusing "file not found" when the freeze produces nothing.
-& $py -c "import PyInstaller" 2>$null
-if ($LASTEXITCODE -ne 0) {
+#
+# The probe is wrapped: when PyInstaller is missing, `python -c "import PyInstaller"`
+# writes a traceback to stderr, and under Windows PowerShell 5.1 with
+# $ErrorActionPreference = "Stop" that native-command stderr becomes a terminating
+# error, killing the script before the install block below can run. try/catch keeps it
+# to a plain $LASTEXITCODE check.
+function Test-PyInstaller {
+  try { & $py -c "import PyInstaller" 2>$null; return ($LASTEXITCODE -eq 0) } catch { return $false }
+}
+if (-not (Test-PyInstaller)) {
   if (Get-Command uv -ErrorAction SilentlyContinue) { & uv pip install --python $py "pyinstaller==6.22.3" }
   else { & $py -m pip install "pyinstaller==6.22.3" }
-  & $py -c "import PyInstaller" 2>$null
-  if ($LASTEXITCODE -ne 0) { throw "PyInstaller is not available in $py and could not be installed." }
+  if (-not (Test-PyInstaller)) { throw "PyInstaller is not available in $py and could not be installed." }
 }
 
 $triple = (rustc -vV | Select-String '^host: ').ToString().Split(' ')[1]

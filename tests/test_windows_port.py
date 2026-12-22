@@ -14,7 +14,7 @@ import pytest
 from prototype import apps_win, platform_api, tools_win, ui_control
 from prototype.apps import AppIndex
 from prototype.memory import MemoryStore
-from prototype.tools import FirstOptionAsker, ToolError
+from prototype.tools import FirstOptionAsker, ToolError, expand_path
 
 CFG = {"llm": {"model": "test", "base_url": "http://127.0.0.1:1/v1"}, "user_name": "",
        "memory": {"enabled": False}, "search_url": "https://www.google.com/search?q="}
@@ -126,6 +126,19 @@ def test_safe_file_allows_normal_file(tmp_path):
 
 
 # --------------------------------------------------------------- move + undo (platform neutral)
+
+def test_expand_path_accepts_windows_backslashes(tmp_path):
+    # The Windows file index hands paths back as ~\Downloads\file. expand_path used to
+    # only match ~/, so trash/move of a found file failed with "doesn't exist" and the
+    # risky-action + undo flow never completed. Both separators must resolve the same.
+    home = tmp_path
+    forward = expand_path("~/Downloads/throwaway.txt", home=home)
+    backslash = expand_path("~\\Downloads\\throwaway.txt", home=home)
+    assert backslash == forward == home / "Downloads" / "throwaway.txt"
+    assert expand_path("~\\", home=home) == home
+    # a bare folder alias still resolves, and a backslash-joined alias path too
+    assert expand_path("Downloads\\a.pdf", home=home) == home / "Downloads" / "a.pdf"
+
 
 def test_move_then_undo_round_trips(tmp_path):
     h = _hands(tmp_path)

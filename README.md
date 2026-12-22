@@ -54,6 +54,8 @@ cd parachute
 - Not code-signed yet, so the first launch needs a right-click then "Open Anyway" in Finder.
 - Then tap Right Option once and talk. Each pause is one command. You can also type into the on-screen bar.
 
+On Windows, run `scripts\setup.ps1` then `app\build-server.ps1` (needs the Rust toolchain, the .NET 8 SDK, and the MSVC C++ build tools). A release build of the Tauri shell needs several GB of free disk space.
+
 ## Privacy and safety
 
 - Speech-to-text and the language model both run on-device.

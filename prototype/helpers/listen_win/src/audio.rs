@@ -91,7 +91,7 @@ pub fn spawn(shared: Arc<Shared>, seg: Arc<Mutex<Segmenter>>) -> Sender<Cmd> {
                         // 348); session.py relies on EOF at shutdown (contract section 1).
                         shared.running.store(false, Ordering::SeqCst);
                         shared.gen.fetch_add(1, Ordering::SeqCst);
-                        stream = None;
+                        drop(stream.take()); // close the mic before exiting (exit skips destructors)
                         emit_mic(false);
                         std::process::exit(0);
                     }

@@ -238,6 +238,8 @@ fn place(w: &WebviewWindow, size: (f64, f64), at: &str) {
     }
 }
 
+// Only called from the macOS confirm-hide path below; dead on other targets.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 fn any_main_window_visible(app: &AppHandle) -> bool {
     ["onboarding", "settings"].iter().any(|l| {
         app.get_webview_window(l)

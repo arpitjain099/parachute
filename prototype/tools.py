@@ -44,24 +44,26 @@ FOLDER_ALIASES = {
 def expand_path(p: str, home: Optional[Path] = None) -> Path:
     home = home or Path.home()
     s = p.strip().strip("'\"")
-    low = s.lower().rstrip("/")
+    low = s.lower().rstrip("/\\")
     low = low[3:] if low.startswith("my ") else low
     low = low[:-7] if low.endswith(" folder") else low
     if low in FOLDER_ALIASES:
         s = FOLDER_ALIASES[low]
-    if s == "~":
+    # The Windows file index hands paths back with backslashes (~\Downloads\x),
+    # so treat both separators the same everywhere below.
+    if s in ("~", "~/", "~\\"):
         return home
-    if s.startswith("~/"):
-        return home / s[2:]
+    if s[:2] in ("~/", "~\\"):
+        return home.joinpath(*re.split(r"[\\/]+", s[2:]))
     path = Path(s)
     if not path.is_absolute():
         # 'Downloads/foo.pdf' -> ~/Downloads/foo.pdf
-        first = s.split("/", 1)[0].lower()
+        parts = re.split(r"[\\/]+", s)
+        first = parts[0].lower()
         if first in FOLDER_ALIASES:
             base = expand_path(first, home)
-            rest = s.split("/", 1)[1] if "/" in s else ""
-            return base / rest if rest else base
-        return home / s
+            return base.joinpath(*parts[1:]) if len(parts) > 1 else base
+        return home.joinpath(*parts)
     return path
 
 
