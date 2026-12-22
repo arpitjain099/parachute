@@ -306,17 +306,11 @@ internal sealed class UiaBridge
             return ToolResult.Error("No on screen point for a context menu.");
         }
 
-        // Fall back to a LegacyIAccessible default action whose name matches the request.
-        if (el.TryGetCurrentPattern(LegacyIAccessiblePattern.Pattern, out var lp))
-        {
-            var leg = (LegacyIAccessiblePattern)lp;
-            string def = UiaTree.TryGet(() => leg.Current.DefaultAction);
-            if (def.Length > 0 && def.ToLowerInvariant().Contains(a))
-            {
-                leg.DoDefaultAction();
-                return ToolResult.Ok();
-            }
-        }
+        // A LegacyIAccessible DefaultAction fallback would go here, but that pattern is
+        // only exposed by the COM UI Automation API, not the managed System.Windows.Automation
+        // client this bridge is built on, so it is not available without moving the bridge to
+        // the COM stack (tracked as a follow-up). The patterns handled above (Invoke, Toggle,
+        // Expand/Collapse, Select, right-click context) cover the common secondary actions.
         return ToolResult.Error($"Cannot perform '{action}' on that element.");
     }
 

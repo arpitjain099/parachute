@@ -304,17 +304,11 @@ internal static class UiaTree
         string n = Sanitize(SafeName(el));
         if (n.Length > 0) return n;
 
-        // LegacyIAccessible often names a control that the modern Name leaves blank.
-        try
-        {
-            if (el.TryGetCurrentPattern(LegacyIAccessiblePattern.Pattern, out var lp))
-            {
-                var cur = ((LegacyIAccessiblePattern)lp).Current;
-                n = Sanitize(cur.Name);
-                if (n.Length > 0) return n;
-            }
-        }
-        catch { }
+        // A LegacyIAccessible name (the MSAA accName) often fills in a control the modern
+        // Name leaves blank, and would be checked here. That pattern lives only in the COM
+        // UI Automation API, not the managed System.Windows.Automation client this bridge
+        // uses, so recovering it needs the bridge moved onto the COM stack (tracked as a
+        // follow-up). The sources below (LabeledBy, HelpText, descendant text) remain.
 
         // LabeledBy: a nearby label element that names this control.
         try
