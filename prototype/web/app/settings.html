@@ -320,8 +320,8 @@ $("#nav").addEventListener("click", (e) => {
   if (e.target.closest('[data-a="checkupd"]')) {
     verChecking = true; verMsg = ""; renderNav();
     api("/api/update/check", {})
-      .then((r) => { ver = r; verMsg = (!r.update_available && !r.checked) ? "Offline, couldn't check" : ""; })
-      .catch(() => { verMsg = "Couldn't check"; })
+      .then((r) => { ver = r; verMsg = (!r.update_available && !r.checked) ? "Couldn't reach GitHub" : ""; })
+      .catch(() => { verMsg = "Couldn't reach GitHub"; })
       .finally(() => { verChecking = false; renderNav(); });
     return;
   }

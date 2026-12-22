@@ -493,3 +493,35 @@ def test_doctor_separates_not_installed_from_not_running(monkeypatch):
     monkeypatch.setattr(doctor, "_ollama_installed", lambda: False)
     rows = {name: detail for _s, name, detail, _f in doctor.run_checks(cfg)}
     assert rows["Ollama"] == "not installed"
+
+
+def test_check_update_treats_404_as_up_to_date_not_offline(monkeypatch):
+    import prototype.server as server_mod
+    import urllib.request, urllib.error
+
+    server_mod._update_cache.clear()
+
+    def raise_404(req, timeout=0):
+        raise urllib.error.HTTPError(req.full_url, 404, "Not Found", {}, None)
+
+    monkeypatch.setattr(urllib.request, "urlopen", raise_404)
+    out = server_mod.check_update(force=True)
+    assert out["checked"] is True          # reached GitHub, so not "offline"
+    assert out["update_available"] is False
+    assert out["latest"] == ""
+    server_mod._update_cache.clear()
+
+
+def test_check_update_reports_offline_on_a_network_error(monkeypatch):
+    import prototype.server as server_mod
+    import urllib.request, urllib.error
+
+    server_mod._update_cache.clear()
+
+    def raise_net(req, timeout=0):
+        raise urllib.error.URLError("name resolution failed")
+
+    monkeypatch.setattr(urllib.request, "urlopen", raise_net)
+    out = server_mod.check_update(force=True)
+    assert out["checked"] is False
+    server_mod._update_cache.clear()

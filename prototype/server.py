@@ -19,6 +19,7 @@ import sys
 import threading
 import time
 import traceback
+import urllib.error
 import urllib.request
 import uuid
 import socketserver
@@ -64,8 +65,14 @@ def check_update(timeout: float = 4.0, force: bool = False) -> Dict[str, Any]:
         data["url"] = j.get("html_url") or data["url"]
         data["update_available"] = bool(tag) and _ver_tuple(tag) > _ver_tuple(APP_VERSION)
         data["checked"] = True
+    except urllib.error.HTTPError as e:
+        # 404 means we reached GitHub and there is simply no published release yet
+        # (a draft does not count): that is "up to date", not an error.
+        if e.code == 404:
+            data["checked"] = True
+        # Any other HTTP status (rate limit, server error) leaves checked False.
     except Exception:
-        pass  # offline, rate-limited, or no releases yet: report the current version only
+        pass  # genuinely offline or a timeout: report the current version only
     _update_cache.update(at=now, data=data)
     return data
 
