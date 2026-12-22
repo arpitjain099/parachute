@@ -35,8 +35,23 @@ def full_name() -> str:
         except (OSError, subprocess.SubprocessError):
             return ""
     if IS_WINDOWS:
-        # TODO(windows): GetUserNameEx(NameDisplay) via ctypes; fall back to %USERNAME%.
         import os
+        try:
+            import ctypes
+            from ctypes import wintypes
+
+            NameDisplay = 3  # EXTENDED_NAME_FORMAT.NameDisplay
+            get = ctypes.windll.secur32.GetUserNameExW  # type: ignore[attr-defined]
+            size = wintypes.ULONG(0)
+            get(NameDisplay, None, ctypes.byref(size))  # first call sizes the buffer
+            if size.value:
+                buf = ctypes.create_unicode_buffer(size.value)
+                if get(NameDisplay, buf, ctypes.byref(size)):
+                    name = (buf.value or "").strip()
+                    if name:
+                        return name
+        except Exception:
+            pass
         return os.environ.get("USERNAME", "")
     return ""
 
@@ -73,6 +88,93 @@ def ram_gb() -> int:
 
 # --- secrets store -------------------------------------------------------
 
+def _win_cred_target(service: str, account: str) -> str:
+    """The Credential Manager target name used by the ctypes fallback. Only used
+    when the `keyring` package is not importable, so it just has to be stable
+    between our own read and write."""
+    return f"{service}:{account}"
+
+
+def _win_cred_read(target: str) -> str:
+    """Read a generic credential's blob as text via advapi32.CredReadW. Returns
+    "" when absent. Windows-only; callers guard on IS_WINDOWS."""
+    import ctypes
+    from ctypes import wintypes
+
+    CRED_TYPE_GENERIC = 1
+
+    class _CREDENTIAL(ctypes.Structure):
+        _fields_ = [
+            ("Flags", wintypes.DWORD),
+            ("Type", wintypes.DWORD),
+            ("TargetName", wintypes.LPWSTR),
+            ("Comment", wintypes.LPWSTR),
+            ("LastWritten", wintypes.FILETIME),
+            ("CredentialBlobSize", wintypes.DWORD),
+            ("CredentialBlob", ctypes.POINTER(ctypes.c_byte)),
+            ("Persist", wintypes.DWORD),
+            ("AttributeCount", wintypes.DWORD),
+            ("Attributes", ctypes.c_void_p),
+            ("TargetAlias", wintypes.LPWSTR),
+            ("UserName", wintypes.LPWSTR),
+        ]
+
+    advapi32 = ctypes.windll.advapi32  # type: ignore[attr-defined]
+    ptr = ctypes.POINTER(_CREDENTIAL)()
+    ok = advapi32.CredReadW(target, CRED_TYPE_GENERIC, 0, ctypes.byref(ptr))
+    if not ok:
+        return ""
+    try:
+        cred = ptr.contents
+        size = int(cred.CredentialBlobSize)
+        if not size:
+            return ""
+        raw = ctypes.string_at(cred.CredentialBlob, size)
+        try:
+            return raw.decode("utf-16-le")
+        except UnicodeDecodeError:
+            return raw.decode("utf-8", "ignore")
+    finally:
+        advapi32.CredFree(ptr)
+
+
+def _win_cred_write(target: str, account: str, secret: str) -> bool:
+    """Store a generic credential via advapi32.CredWriteW. Windows-only."""
+    import ctypes
+    from ctypes import wintypes
+
+    CRED_TYPE_GENERIC = 1
+    CRED_PERSIST_LOCAL_MACHINE = 2
+
+    class _CREDENTIAL(ctypes.Structure):
+        _fields_ = [
+            ("Flags", wintypes.DWORD),
+            ("Type", wintypes.DWORD),
+            ("TargetName", wintypes.LPWSTR),
+            ("Comment", wintypes.LPWSTR),
+            ("LastWritten", wintypes.FILETIME),
+            ("CredentialBlobSize", wintypes.DWORD),
+            ("CredentialBlob", ctypes.POINTER(ctypes.c_byte)),
+            ("Persist", wintypes.DWORD),
+            ("AttributeCount", wintypes.DWORD),
+            ("Attributes", ctypes.c_void_p),
+            ("TargetAlias", wintypes.LPWSTR),
+            ("UserName", wintypes.LPWSTR),
+        ]
+
+    blob = secret.encode("utf-16-le")
+    buf = (ctypes.c_byte * len(blob)).from_buffer_copy(blob)
+    cred = _CREDENTIAL()
+    cred.Type = CRED_TYPE_GENERIC
+    cred.TargetName = target
+    cred.CredentialBlobSize = len(blob)
+    cred.CredentialBlob = ctypes.cast(buf, ctypes.POINTER(ctypes.c_byte))
+    cred.Persist = CRED_PERSIST_LOCAL_MACHINE
+    cred.UserName = account or None
+    advapi32 = ctypes.windll.advapi32  # type: ignore[attr-defined]
+    return bool(advapi32.CredWriteW(ctypes.byref(cred), 0))
+
+
 def keychain_get(service: str, account: str) -> str:
     """Read a secret from the OS secret store; "" if absent or unreadable."""
     if not account:
@@ -87,8 +189,20 @@ def keychain_get(service: str, account: str) -> str:
             return ""
         return res.stdout.strip() if res.returncode == 0 else ""
     if IS_WINDOWS:
-        # TODO(windows): Windows Credential Manager (DPAPI / `keyring` / cmdkey).
-        return ""
+        # Prefer the `keyring` package (its Windows backend is Credential Manager).
+        try:
+            import keyring
+
+            return keyring.get_password(service, account) or ""
+        except ImportError:
+            pass
+        except Exception:
+            return ""
+        # Fall back to Credential Manager directly via advapi32.
+        try:
+            return _win_cred_read(_win_cred_target(service, account))
+        except Exception:
+            return ""
     return ""
 
 
@@ -100,8 +214,31 @@ def keychain_set_prompt(service: str, account: str) -> bool:
         res = subprocess.run(["security", "add-generic-password", "-U", "-s", service, "-a", account, "-w"])
         return res.returncode == 0 and bool(keychain_get(service, account))
     if IS_WINDOWS:
-        # TODO(windows): store into Credential Manager (e.g. `keyring.set_password`).
-        _unsupported("keychain_set_prompt")
+        import getpass
+
+        # getpass reads from the console without echo; the value never travels
+        # through this process's stdout or a subprocess argument.
+        try:
+            secret = getpass.getpass(f"Value for {service}/{account} (input hidden): ")
+        except (EOFError, KeyboardInterrupt):
+            return False
+        if not secret:
+            return False
+        try:
+            import keyring
+
+            keyring.set_password(service, account, secret)
+            return bool(keychain_get(service, account))
+        except ImportError:
+            pass
+        except Exception:
+            return False
+        try:
+            if _win_cred_write(_win_cred_target(service, account), account, secret):
+                return bool(keychain_get(service, account))
+        except Exception:
+            return False
+        return False
     _unsupported("keychain_set_prompt")
     return False
 
@@ -132,9 +269,32 @@ def notify(message: str, title: str = "Parachute", subtitle: str = "") -> None:
         osa.notify(message, title, subtitle)
         return
     if IS_WINDOWS:
-        # TODO(windows): toast via win10toast / PowerShell BurntToast / WinRT.
+        text = f"{subtitle}\n{message}" if subtitle else message
+        # Try win10toast first, then WinRT, then PowerShell BurntToast. Any failure
+        # is swallowed: a missed notification must never break a command.
+        try:
+            from win10toast import ToastNotifier  # type: ignore
+
+            ToastNotifier().show_toast(title, text, duration=5, threaded=True)
+            return
+        except Exception:
+            pass
+        try:
+            subprocess.run(
+                ["powershell", "-NoProfile", "-NonInteractive", "-Command",
+                 "Import-Module BurntToast -ErrorAction Stop; "
+                 f"New-BurntToastNotification -Text {_ps_quote(title)}, {_ps_quote(text)}"],
+                capture_output=True, timeout=10,
+            )
+        except Exception:
+            pass
         return
     return
+
+
+def _ps_quote(s: str) -> str:
+    """Single-quote a string for PowerShell so it is passed as literal data."""
+    return "'" + str(s).replace("'", "''") + "'"
 
 
 # --- the hands (control layer) ------------------------------------------
@@ -147,6 +307,6 @@ def build_hands(cfg: Dict[str, Any], asker: Any) -> Any:
         from .tools_mac import MacHands
         return MacHands(cfg, asker)
     if IS_WINDOWS:
-        # TODO(windows): from .tools_win import WinHands; return WinHands(cfg, asker)
-        _unsupported("build_hands")
+        from .tools_win import WinHands
+        return WinHands(cfg, asker)
     _unsupported("build_hands")
