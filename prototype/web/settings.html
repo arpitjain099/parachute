@@ -134,7 +134,7 @@ async function refresh() {
   const b = st.brain;
   $("brain").innerHTML = `<div class="brain"><span class="name">${esc(b.model)}</span>
     <span class="tag ${b.cloud ? "warn" : "active"}">${b.cloud ? "Cloud: " + esc(b.cloud) : "Local"}</span>
-    <div class="meta">${esc(b.base_url)}. Switch to the cloud with <code>./va use-openrouter</code>, back with <code>./va use-local</code>.</div></div>`;
+    <div class="meta">${esc(b.base_url)}. Add a cloud model (OpenRouter, OpenAI, Gemini, Anthropic, DeepSeek) from the app's Brain settings, or in Terminal with <code>./va use-openrouter</code>, back with <code>./va use-local</code>.</div></div>`;
   $("models").innerHTML = st.ollama ? st.models.map(m => modelRow(m, st)).join("")
     : `<div class="err">Ollama isn't running. Start it: <code>brew services start ollama</code></div>`;
   const icon = {ok: "✓", warn: "!", fail: "✗"};
