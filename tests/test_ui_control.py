@@ -44,6 +44,20 @@ def test_web_buttons_confirm_because_the_page_controls_their_labels():
     assert ui_control.risk("click", {"app": "Chat", "element_index": "1"}, STATE) == "low"  # New Message
 
 
+def test_show_me_mode_describes_actions_without_doing_them():
+    # "Show me": the real screen is read, but actions are described, not performed.
+    asker = FirstOptionAsker()
+    runner = ToolRunner(FakeHands(asker), AutoApproveConfirmer(), asker, dry_run=True, show_only=True)
+    r_read = runner.execute(ToolCall("get_app_state", {"app": "Chat"}))
+    assert r_read.executed and not r_read.shown  # reading still runs, so the preview is grounded
+    r_act = runner.execute(ToolCall("open_app", {"name": "Calculator"}))
+    assert r_act.shown and not r_act.executed and r_act.ok and r_act.output  # described, not done
+    # The same action runs for real when show_only is off.
+    plain = ToolRunner(FakeHands(asker), AutoApproveConfirmer(), asker, dry_run=True)
+    done = plain.execute(ToolCall("open_app", {"name": "Calculator"}))
+    assert done.executed and not done.shown
+
+
 def test_confirmation_names_the_element():
     assert ui_control.describe("click", {"app": "Chat", "element_index": "6"}, STATE) == "Click \u201cbutton Send\u201d in Chat"
 

@@ -254,6 +254,8 @@ function renderSafety() {
   ];
   return `<div class="pane">${head("Safety and privacy", "These are fixed rules, not settings a web page or email can change.")}
     <div class="card rules">${rules.map(([a, b]) => `<div class="rule"><span class="a">${esc(a)}</span><span>${esc(b)}</span></div>`).join("")}</div>
+    <div class="setrow"><div class="grow"><div class="tt">Show me mode (preview, don't act)</div><div class="ss">It reads the screen and tells you what it would click or type, but doesn't do it. Good for watching it work before you trust it. Off by default.</div></div>
+      ${switchBtn(!!(st && st.show_only), "Show me mode", "showtoggle")}</div>
     <div class="setrow"><div class="grow"><div class="tt" id="logt">Keep a log of what I heard</div><div class="ss">Off by default. Helps debug wrong commands. Stored on this Mac.</div></div>
       ${switchBtn(!!logOn, "Keep a log of what I heard", "logtoggle")}</div>
     <div class="err" id="logerr" role="alert"></div></div>`;
@@ -328,6 +330,10 @@ $("#main").addEventListener("click", async (e) => {
     else if (a === "rm") { confirmRm = b.dataset.tag; updateBrain(); }
     else if (a === "rmno") { confirmRm = ""; updateBrain(); }
     else if (a === "rmyes") { const t = b.dataset.tag; confirmRm = ""; await api("/api/models/remove", { tag: t }); await loadState(); }
+    else if (a === "showtoggle") {
+      const on = b.getAttribute("aria-checked") !== "true";
+      await api("/api/config", { show_only: on }); b.setAttribute("aria-checked", String(on)); await loadState();
+    }
     else if (a === "logtoggle") {
       const on = b.getAttribute("aria-checked") !== "true";
       await api("/api/config", { log_transcripts: on }); logOn = on; b.setAttribute("aria-checked", String(on)); $("#logerr").textContent = "";

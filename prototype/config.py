@@ -46,6 +46,9 @@ DEFAULTS: Dict[str, Any] = {
     "memory": {"enabled": True},
     # Opt-in local log of transcript, chosen tools and outcome (SPEC beta).
     "log_transcripts": False,
+    # "Show me" mode: read the screen for real, but describe each action instead of
+    # performing it. A preview/trust mode; off by default.
+    "show_only": False,
 }
 
 

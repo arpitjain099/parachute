@@ -274,13 +274,15 @@ PROTECTED_FOLDERS = ("~/Documents", "~/Desktop", "~/Downloads", "~/Pictures", "~
 
 
 class ToolRunner:
-    def __init__(self, hands: Any, confirmer: Confirmer, asker: Asker, dry_run: bool):
+    def __init__(self, hands: Any, confirmer: Confirmer, asker: Asker, dry_run: bool, show_only: bool = False):
         if not dry_run and not confirmer.allows_real_hands:
             raise RuntimeError("auto-approving confirmer can only be used in dry-run mode")
         self.hands = hands
         self.confirmer = confirmer
         self.asker = asker
         self.dry_run = dry_run
+        # "Show me" mode: read the real screen, but describe any action instead of doing it.
+        self.show_only = show_only
 
     def _bulk_guard(self, paths: List[str]) -> None:
         """Refuse to empty a whole top-level folder in one go, however the
@@ -329,6 +331,13 @@ class ToolRunner:
                 return res
             call = validate(call)
             res.args = dict(call.args)
+            if self.show_only and risk != "read":
+                # "Show me" mode: all the reading has run, but describe the action instead
+                # of performing it, so the user previews exactly what it would touch.
+                res.shown = True
+                res.ok = True
+                res.output = self.hands.ui_describe(call.tool, dict(call.args)) if ui else describe(call, None)
+                return res
             if call.tool in ("move_files", "trash_files"):
                 self._bulk_guard(call.args.get("paths", []))
             if risk == "high":

@@ -414,6 +414,14 @@ class SettingsAPI:
                     return 400, {"error": "email_client must be gmail or mail"}
                 cfg["email_client"] = body["email_client"]
                 changed = True
+            if "show_only" in body:
+                if not isinstance(body["show_only"], bool):
+                    return 400, {"error": "show_only must be true or false"}
+                cfg["show_only"] = body["show_only"]
+                runner = getattr(self.service.agent, "runner", None)
+                if runner is not None:  # take effect now, without a rebuild
+                    runner.show_only = body["show_only"]
+                changed = True
             if not changed:
                 return 400, {"error": "nothing to change"}
             config_mod.save(cfg)
@@ -436,6 +444,7 @@ class SettingsAPI:
             "hotkeys": {"session": "option_right" if self.service.session else "", "command": handy.command_hotkey(), "dictation": handy.dictation_hotkey()},
             "checks": checks, "dry_run": bool(cfg.get("dry_run")),
             "log_transcripts": bool(cfg.get("log_transcripts")),
+            "show_only": bool(cfg.get("show_only")),
             "confirm_timeout_s": int(cfg.get("confirm_timeout_s", 90)),
             "email_client": cfg.get("email_client") or "gmail",
             "paused": self.service.live.paused,

@@ -29,6 +29,7 @@ class ToolExecutionResult:
     output: Any = None
     blocked_reason: Optional[str] = None
     confirmed: bool = False
+    shown: bool = False  # "Show me" mode: described, not performed
     latency_ms: float = 0.0
 
 

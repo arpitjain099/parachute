@@ -32,5 +32,6 @@ def build(cfg: Dict[str, Any], dry_run: Optional[bool] = None, backend: Optional
 
             asker = WebAsker(live, asker, timeout)
             confirmer = WebConfirmer(live, confirmer, timeout)
-        runner = ToolRunner(platform_api.build_hands(cfg, asker), confirmer, asker, dry_run=False)
+        runner = ToolRunner(platform_api.build_hands(cfg, asker), confirmer, asker, dry_run=False,
+                            show_only=bool(cfg.get("show_only", False)))
     return Agent(cfg, runner, model)
