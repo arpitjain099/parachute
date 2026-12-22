@@ -7,6 +7,8 @@ list of its buttons, fields and text, then clicks or types by number.
 
 Safety: reading is free. Acting runs without asking, except when the element's label or
 the key says it sends, deletes, pays or similar; those show a confirmation card first.
+A web page controls its own labels, so inside a browser pressing a page button always
+confirms first (a benign label there proves nothing); links and typing stay quiet.
 Text read from a window is untrusted data, like email.
 """
 
@@ -86,6 +88,19 @@ RISKY = re.compile(
     r"|share|transfer|sign out|log out|logout|uninstall|install|discard|empty|reset|unsubscribe|decline|accept|call"
     r"|merge|deploy|force|format|wipe|cancel subscription|confirm)\b", re.I)
 RISKY_KEYS = re.compile(r"^(?:return|enter|kp_enter)$|(?:cmd|command|super|ctrl)\+(?:shift\+)?(?:delete|backspace|q|w|return|enter)$", re.I)
+
+# A web page controls its own accessibility labels, so inside a browser a benign-looking
+# label (aria-label="Cancel" on a button that really submits) cannot be trusted to keep a
+# click safe the way a native control's OS-provided label can. So in a browser, pressing a
+# page button confirms first whatever the label says. Navigation links and typing into
+# fields stay quiet, so ordinary browsing is unchanged; native apps are untouched.
+BROWSER_TOKENS = ("chrome", "chromium", "safari", "arc", "firefox", "edge", "brave", "opera", "vivaldi", "browser")
+_WEB_PRESSABLE = re.compile(r"^(?:button|pop up button|menu button|checkbox|radio button)\b", re.I)
+
+
+def _is_browser(app: Any) -> bool:
+    key = _key(app)
+    return any(re.search(r"\b" + t + r"\b", key) for t in BROWSER_TOKENS)
 
 
 BUNDLED = "va-mac-cua"  # the frozen mac-cua that app/build-mac-cua.sh makes and the app ships
@@ -330,6 +345,8 @@ def risk(tool: str, args: Dict[str, Any], last_state: Dict[str, str]) -> str:
     words = " ".join([label, str(args.get("action", "")), str(args.get("value", "")) if tool == "set_value" else ""])
     if tool in ("click", "perform_secondary_action", "set_value") and RISKY.search(words):
         return "high"
+    if tool in ("click", "perform_secondary_action") and _is_browser(args.get("app")) and _WEB_PRESSABLE.match(label):
+        return "high"  # a page button: its label is page-controlled, so confirm regardless
     if tool == "click" and args.get("element_index") and not label:
         return "high"  # an element we never saw: cannot tell what it does
     return "low"

@@ -31,6 +31,19 @@ def test_irreversible_actions_ask_first():
     assert ui_control.risk("click", {"app": "Other", "element_index": "1"}, STATE) == "high"  # never read that app
 
 
+def test_web_buttons_confirm_because_the_page_controls_their_labels():
+    # A page sets its own accessibility names, so a benign label is no proof of safety.
+    # In a browser every page button confirms first; links and typing stay quiet.
+    web = {"google chrome": "0 standard window Shop\n1 button Cancel\n2 link Home\n"
+                            "3 text field Email\n4 button Search"}
+    assert ui_control.risk("click", {"app": "Google Chrome", "element_index": "1"}, web) == "high"  # "Cancel" could submit
+    assert ui_control.risk("click", {"app": "Google Chrome", "element_index": "4"}, web) == "high"  # Search button too
+    assert ui_control.risk("click", {"app": "Google Chrome", "element_index": "2"}, web) == "low"   # link: navigation
+    assert ui_control.risk("type_text", {"app": "Google Chrome", "element_index": "3", "text": "a@b.co"}, web) == "low"
+    # Native apps are untouched: the OS provides their labels, so a benign one stays trusted.
+    assert ui_control.risk("click", {"app": "Chat", "element_index": "1"}, STATE) == "low"  # New Message
+
+
 def test_confirmation_names_the_element():
     assert ui_control.describe("click", {"app": "Chat", "element_index": "6"}, STATE) == "Click \u201cbutton Send\u201d in Chat"
 
