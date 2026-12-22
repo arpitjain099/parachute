@@ -49,21 +49,24 @@ def expand_path(p: str, home: Optional[Path] = None) -> Path:
     low = low[:-7] if low.endswith(" folder") else low
     if low in FOLDER_ALIASES:
         s = FOLDER_ALIASES[low]
-    # The Windows file index hands paths back with backslashes (~\Downloads\x),
-    # so treat both separators the same everywhere below.
     if s in ("~", "~/", "~\\"):
         return home
+    # The Windows file index hands the home prefix back with backslashes
+    # (~\Downloads\x), so accept either separator and split on both. Only this
+    # branch is touched: the absolute and relative fallbacks below keep their
+    # original behavior (e.g. a rooted '/etc/hosts' stays drive-anchored on
+    # Windows so the attachment guard still flags it).
     if s[:2] in ("~/", "~\\"):
         return home.joinpath(*re.split(r"[\\/]+", s[2:]))
     path = Path(s)
     if not path.is_absolute():
         # 'Downloads/foo.pdf' -> ~/Downloads/foo.pdf
-        parts = re.split(r"[\\/]+", s)
-        first = parts[0].lower()
+        first = s.split("/", 1)[0].lower()
         if first in FOLDER_ALIASES:
             base = expand_path(first, home)
-            return base.joinpath(*parts[1:]) if len(parts) > 1 else base
-        return home.joinpath(*parts)
+            rest = s.split("/", 1)[1] if "/" in s else ""
+            return base / rest if rest else base
+        return home / s
     return path
 
 

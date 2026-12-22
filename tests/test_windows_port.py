@@ -136,8 +136,7 @@ def test_expand_path_accepts_windows_backslashes(tmp_path):
     backslash = expand_path("~\\Downloads\\throwaway.txt", home=home)
     assert backslash == forward == home / "Downloads" / "throwaway.txt"
     assert expand_path("~\\", home=home) == home
-    # a bare folder alias still resolves, and a backslash-joined alias path too
-    assert expand_path("Downloads\\a.pdf", home=home) == home / "Downloads" / "a.pdf"
+    assert expand_path("~", home=home) == home
 
 
 def test_move_then_undo_round_trips(tmp_path):
