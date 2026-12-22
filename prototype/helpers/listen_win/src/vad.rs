@@ -8,9 +8,8 @@
 //!
 //! The one piece with no portable equivalent is Apple's SoundAnalysis speech
 //! classifier (listen.swift:50-72, 204-207). It is replaced here by a SpeechScorer
-//! trait so the backend can be swapped. The default is a pure energy + WebRTC VAD
-//! scorer (no model file); Silero (ONNX) is a documented opt-in behind the `silero`
-//! cargo feature. Whatever the backend, it must honour the numeric contract:
+//! trait so the backend can be swapped. The backend is a pure energy + WebRTC VAD
+//! scorer (no model file, no ONNX runtime). Whatever the backend, it must honour the numeric contract:
 //! [0, 1] higher = more confident speech, and a NEGATIVE value (we use -1) when it
 //! has no opinion, which session.py reads as "keep, do not drop" (session.py:236).
 
@@ -131,18 +130,9 @@ impl SpeechScorer for WebRtcScorer {
     }
 }
 
-/// Choose the speech-score backend. Default is WebRTC. With the `silero` feature built
-/// in and VA_LISTEN_SILERO_MODEL pointing at a Silero ONNX file, Silero is used instead.
+/// The speech-score backend: WebRTC VAD. No model file and no ONNX runtime, so a plain
+/// `cargo build --release` has nothing extra to download.
 pub fn default_scorer() -> Box<dyn SpeechScorer> {
-    #[cfg(feature = "silero")]
-    {
-        if let Ok(path) = std::env::var("VA_LISTEN_SILERO_MODEL") {
-            match silero::SileroScorer::new(&path) {
-                Ok(s) => return Box::new(s),
-                Err(e) => emit_error(&format!("silero load failed, using webrtc vad: {}", e)),
-            }
-        }
-    }
     Box::new(WebRtcScorer::new())
 }
 
@@ -337,94 +327,6 @@ impl Segmenter {
                 });
             }
             Err(e) => emit_error(&format!("couldn't save a clip: {}", e)),
-        }
-    }
-}
-
-// --------------------------- optional Silero ONNX backend ---------------------------
-
-#[cfg(feature = "silero")]
-mod silero {
-    //! Opt-in Silero VAD backend. Built only with `--features silero` and used only when
-    //! VA_LISTEN_SILERO_MODEL points at a Silero v4/v5 ONNX file. Silero emits a per-window
-    //! speech probability in [0, 1] already, so it needs no rescaling to the 0.5 cut, only
-    //! calibration confirmation. This code is not exercised by the default build; the ort
-    //! API surface may need a minor adjustment against the exact ort release chosen.
-
-    use super::{SpeechScorer, FRAME, RATE};
-
-    pub struct SileroScorer {
-        session: ort::session::Session,
-        // Silero keeps a recurrent state between windows; reset per clip.
-        state: ndarray::Array3<f32>,
-    }
-
-    impl SileroScorer {
-        pub fn new(model_path: &str) -> Result<Self, String> {
-            let session = ort::session::Session::builder()
-                .map_err(|e| e.to_string())?
-                .commit_from_file(model_path)
-                .map_err(|e| e.to_string())?;
-            Ok(SileroScorer {
-                session,
-                state: ndarray::Array3::<f32>::zeros((2, 1, 128)),
-            })
-        }
-    }
-
-    impl SpeechScorer for SileroScorer {
-        fn score(&mut self, samples: &[f32]) -> Option<f64> {
-            if samples.len() < FRAME {
-                return None;
-            }
-            // Silero v5 wants 512-sample windows at 16 kHz.
-            const WIN: usize = 512;
-            self.state.fill(0.0);
-            let sr = ndarray::Array1::from(vec![RATE as i64]);
-            let mut probs: Vec<f32> = Vec::new();
-
-            for chunk in samples.chunks(WIN) {
-                let mut buf = vec![0.0f32; WIN];
-                buf[..chunk.len()].copy_from_slice(chunk);
-                let input = ndarray::Array2::from_shape_vec((1, WIN), buf).ok()?;
-
-                let outputs = self
-                    .session
-                    .run(ort::inputs![
-                        "input" => ort::value::Value::from_array(input).ok()?,
-                        "sr" => ort::value::Value::from_array(sr.clone()).ok()?,
-                        "state" => ort::value::Value::from_array(self.state.clone()).ok()?,
-                    ])
-                    .ok()?;
-
-                // Window speech probability.
-                let out = outputs.get("output")?;
-                let (_shape, data) = out.try_extract_raw_tensor::<f32>().ok()?;
-                if let Some(&p) = data.first() {
-                    probs.push(p);
-                }
-                // Carry the recurrent state forward.
-                if let Some(state_out) = outputs.get("stateN") {
-                    if let Ok((_s, sdata)) = state_out.try_extract_raw_tensor::<f32>() {
-                        if sdata.len() == self.state.len() {
-                            self.state = ndarray::Array3::from_shape_vec(
-                                (2, 1, 128),
-                                sdata.to_vec(),
-                            )
-                            .ok()?;
-                        }
-                    }
-                }
-            }
-
-            if probs.is_empty() {
-                return None;
-            }
-            // Same blend shape as listen.swift's SpeechScore.score (listen.swift:70):
-            // half the peak window, half the mean window.
-            let max = probs.iter().cloned().fold(f32::MIN, f32::max);
-            let mean = probs.iter().sum::<f32>() / probs.len() as f32;
-            Some((0.5 * max + 0.5 * mean) as f64)
         }
     }
 }

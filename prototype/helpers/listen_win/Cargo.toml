@@ -31,21 +31,6 @@ features = [
     "Win32_System_LibraryLoader",
 ]
 
-# Optional Silero VAD backend (ONNX via onnxruntime). Off by default so a plain
-# `cargo build --release` needs no model file and no onnxruntime download.
-# Enable with `cargo build --release --features silero`.
-[dependencies.ort]
-version = "2"
-optional = true
-
-[dependencies.ndarray]
-version = "0.15"
-optional = true
-
-[features]
-default = []
-silero = ["dep:ort", "dep:ndarray"]
-
 [profile.release]
 opt-level = 3
 lto = true
